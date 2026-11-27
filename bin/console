@@ -1,0 +1,261 @@
+#!/usr/bin/env php
+<?php
+
+/**
+ * CinéGest — outil en ligne de commande
+ *
+ *   php bin/console install [--no-demo]   Clé + base de données + migrations + données
+ *   php bin/console key:generate          Génère APP_KEY dans .env
+ *   php bin/console migrate               Applique les nouvelles migrations
+ *   php bin/console migrate:fresh [--seed] [--no-demo]   Supprime tout et recrée le schéma
+ *   php bin/console db:seed [--no-demo]   Insère rôles, permissions, comptes (+ démo)
+ *   php bin/console db:export-sql [--no-demo]   Génère database/cinegest.sql (import phpMyAdmin)
+ *   php bin/console permissions:sync      Resynchronise le catalogue des permissions
+ *   php bin/console roles:reset           Réapplique les permissions par défaut des rôles standards
+ *   php bin/console places:images         Précharge les visuels automatiques des lieux (Wikimédia)
+ *   php bin/console down                  Active le mode maintenance (page 503, back-office accessible)
+ *   php bin/console up                    Désactive le mode maintenance
+ *   php bin/console serve [port]          Lance le serveur de développement
+ */
+
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    exit("Ce script s'exécute uniquement en ligne de commande.\n");
+}
+
+define('BASE_PATH', dirname(__DIR__));
+
+if (!is_file(BASE_PATH . '/.env') && is_file(BASE_PATH . '/.env.example')) {
+    copy(BASE_PATH . '/.env.example', BASE_PATH . '/.env');
+    echo "Fichier .env créé à partir de .env.example\n";
+}
+
+require BASE_PATH . '/app/bootstrap.php';
+restore_error_handler();
+
+use App\Core\Config;
+use App\Core\Database;
+use App\Core\Env;
+use App\Models\Permission;
+use App\Support\Crypt;
+use App\Support\Migrator;
+
+$args = array_slice($argv, 1);
+$command = $args[0] ?? 'help';
+$flags = array_slice($args, 1);
+$has = static fn (string $flag) => in_array($flag, $flags, true);
+
+$green = static fn (string $s) => "\033[32m{$s}\033[0m";
+$yellow = static fn (string $s) => "\033[33m{$s}\033[0m";
+$red = static fn (string $s) => "\033[31m{$s}\033[0m";
+$out = static function (string $s): void { echo $s, PHP_EOL; };
+
+$keyGenerate = static function () use ($out, $green): void {
+    $key = Crypt::generateKey();
+    Env::write(BASE_PATH . '/.env', 'APP_KEY', $key);
+    Config::set('app.key', $key);
+    $out($green('OK  APP_KEY générée.'));
+};
+
+$createDatabase = static function () use ($out, $green): void {
+    $c = Config::get('database');
+    $pdo = Database::connect($c, false);
+    $name = str_replace('`', '', (string) $c['database']);
+    $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+    $out($green("OK  Base de données « {$name} » prête."));
+};
+
+$migrate = static function () use ($out, $green): void {
+    $count = (new Migrator(BASE_PATH . '/database/migrations'))->run($out);
+    $out($green($count > 0 ? "OK  {$count} migration(s) appliquée(s)." : 'OK  Schéma déjà à jour.'));
+};
+
+$seed = static function (bool $demo) use ($out, $green): void {
+    require_once BASE_PATH . '/database/seeds/DatabaseSeeder.php';
+    (new DatabaseSeeder(Closure::fromCallable($out)))->run($demo);
+    $out($green('OK  Données insérées.'));
+};
+
+try {
+    switch ($command) {
+        case 'key:generate':
+            $keyGenerate();
+            break;
+
+        case 'install':
+            $out("\nInstallation de " . Config::get('app.name') . "\n");
+            if ((string) Config::get('app.key') === '') {
+                $keyGenerate();
+            }
+            $createDatabase();
+            $migrate();
+            $seed(!$has('--no-demo'));
+            $out('');
+            $out($green('Installation terminée !'));
+            $out('  Back-office : /connexion');
+            $out('  Super admin : ' . DatabaseSeeder::ADMIN_EMAIL . ' / ' . DatabaseSeeder::ADMIN_PASSWORD);
+            if (!$has('--no-demo')) {
+                $out('  Comptes démo : producteur@, regisseur@, rh@, lecteur@cinegest.local / ' . DatabaseSeeder::DEMO_PASSWORD);
+            }
+            $out($yellow('  Changez le mot de passe administrateur dès la première connexion.'));
+            $out("\n  Lancer le serveur : php bin/console serve\n");
+            break;
+
+        case 'migrate':
+            $migrate();
+            break;
+
+        case 'migrate:fresh':
+            $createDatabase();
+            (new Migrator(BASE_PATH . '/database/migrations'))->dropAll();
+            $out($yellow('Toutes les tables ont été supprimées.'));
+            $migrate();
+            if ($has('--seed')) {
+                $seed(!$has('--no-demo'));
+            }
+            break;
+
+        case 'db:seed':
+            $seed(!$has('--no-demo'));
+            break;
+
+        case 'db:export-sql':
+            // Fichier SQL complet (structure + données) importable dans phpMyAdmin
+            require_once BASE_PATH . '/database/seeds/DatabaseSeeder.php';
+            $target = BASE_PATH . '/database/cinegest.sql';
+            $name = str_replace('`', '', (string) Config::get('database.database', 'cinegest'));
+            $tables = ['notifications', 'activity_logs', 'login_attempts', 'contrats', 'travailler_sur', 'techniciens', 'equipes_techniques',
+                'apparaitre', 'jouer', 'acteurs', 'scenes', 'lieux_tournage', 'films', 'user_role', 'role_permission',
+                'permissions', 'roles', 'users', 'migrations'];
+            $lines = [
+                '-- ==========================================================',
+                '--  CinéGest — base de données complète (structure + données)',
+                '--  Généré le ' . date('d/m/Y à H:i') . ' par « php bin/console db:export-sql »',
+                '--  Import : phpMyAdmin > onglet « Importer » > choisir ce fichier > « Importer ».',
+                '--  La base « ' . $name . ' » est créée automatiquement (ré-import = remise à zéro).',
+                '-- ==========================================================',
+                '',
+                'SET NAMES utf8mb4;',
+                'SET FOREIGN_KEY_CHECKS = 0;',
+                "CREATE DATABASE IF NOT EXISTS `{$name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;",
+                "USE `{$name}`;",
+                '',
+            ];
+            foreach ($tables as $t) {
+                $lines[] = "DROP TABLE IF EXISTS `{$t}`;";
+            }
+            $lines[] = '';
+            $migrations = glob(BASE_PATH . '/database/migrations/*.sql') ?: [];
+            sort($migrations);
+            foreach ($migrations as $file) {
+                foreach (Migrator::statements((string) file_get_contents($file)) as $stmt) {
+                    $lines[] = $stmt . ';';
+                    $lines[] = '';
+                }
+            }
+            $lines[] = 'CREATE TABLE IF NOT EXISTS migrations (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, migration VARCHAR(190) NOT NULL UNIQUE, batch INT NOT NULL, ran_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;';
+            foreach ($migrations as $file) {
+                $lines[] = "INSERT INTO migrations (migration, batch) VALUES ('" . basename($file, '.sql') . "', 1);";
+            }
+            $lines[] = '';
+            $lines[] = '-- Données : rôles, permissions, comptes' . ($has('--no-demo') ? '' : ' et démonstration');
+            (new DatabaseSeeder(
+                Closure::fromCallable($out),
+                static function (string $sql) use (&$lines): void { $lines[] = $sql; }
+            ))->run(!$has('--no-demo'));
+            $lines[] = '';
+            $lines[] = 'SET FOREIGN_KEY_CHECKS = 1;';
+            file_put_contents($target, implode("\n", $lines) . "\n");
+            $out($green('OK  Fichier généré : database/cinegest.sql (' . round(filesize($target) / 1024) . ' Ko)'));
+            break;
+
+        case 'notifications:demo':
+            // Ajoute les notifications d'exemple dans une base déjà installée (si aucune n'existe)
+            require_once BASE_PATH . '/database/seeds/DatabaseSeeder.php';
+            if ((int) Database::scalar('SELECT COUNT(*) FROM notifications') > 0) {
+                $out($yellow("Des notifications existent déjà : rien n'a été ajouté."));
+                break;
+            }
+            (new DatabaseSeeder(Closure::fromCallable($out)))->notifications();
+            break;
+
+        case 'permissions:sync':
+            Permission::syncCatalog();
+            $out($green('OK  Catalogue des permissions synchronisé.'));
+            break;
+
+        case 'roles:reset':
+            // Réapplique la matrice de permissions par défaut aux rôles standards (les rôles personnalisés ne sont pas touchés)
+            require_once BASE_PATH . '/database/seeds/DatabaseSeeder.php';
+            Permission::syncCatalog();
+            $permIds = [];
+            foreach (Database::select('SELECT id, slug FROM permissions') as $p) {
+                $permIds[$p['slug']] = (int) $p['id'];
+            }
+            foreach (DatabaseSeeder::roleDefinitions(array_keys($permIds)) as [$name, $slug, $desc, , , $rolePerms]) {
+                $roleId = (int) Database::scalar('SELECT id FROM roles WHERE slug = ?', [$slug]);
+                if ($roleId === 0) {
+                    continue;
+                }
+                Database::execute('UPDATE roles SET description = ? WHERE id = ?', [$desc, $roleId]);
+                Database::execute('DELETE FROM role_permission WHERE role_id = ?', [$roleId]);
+                foreach (array_unique($rolePerms) as $p) {
+                    if (isset($permIds[$p])) {
+                        Database::execute('INSERT INTO role_permission (role_id, permission_id) VALUES (?, ?)', [$roleId, $permIds[$p]]);
+                    }
+                }
+                $out(sprintf('  %-22s %d permission(s)', $name, count(array_unique($rolePerms))));
+            }
+            $out($green('OK  Permissions par défaut réappliquées.'));
+            break;
+
+        case 'places:images':
+            // Précharge les visuels automatiques (Wikimédia) des lieux sans image, à un rythme raisonnable
+            foreach (Database::select('SELECT * FROM lieux_tournage WHERE image IS NULL OR image = \'\' ORDER BY id') as $lieu) {
+                $hit = \App\Support\PlaceImage::find($lieu);
+                $out(sprintf('  %-40s %s', mb_strimwidth($lieu['nom_lieu'], 0, 38, '…'), $hit ? $green('OK  ' . $hit['title']) : $yellow('aucun visuel (ou service indisponible)')));
+                usleep(1100000);
+            }
+            break;
+
+        case 'down':
+            $file = BASE_PATH . \App\Core\ErrorHandler::MAINTENANCE_FILE;
+            if (!is_dir(dirname($file))) {
+                mkdir(dirname($file), 0775, true);
+            }
+            file_put_contents($file, date('c'));
+            $out($yellow('Mode maintenance activé : le site public affiche la page 503.'));
+            $out('  Le back-office reste accessible. Pour réactiver le site : php bin/console up');
+            break;
+
+        case 'up':
+            @unlink(BASE_PATH . \App\Core\ErrorHandler::MAINTENANCE_FILE);
+            $out($green('OK  Mode maintenance désactivé : le site est de nouveau en ligne.'));
+            break;
+
+        case 'serve':
+            $port = (int) ($flags[0] ?? 8000);
+            $out($green("Serveur de développement : http://localhost:{$port}") . '  (Ctrl+C pour arrêter)');
+            passthru(sprintf(
+                '%s -S localhost:%d -t %s %s',
+                escapeshellarg(PHP_BINARY),
+                $port,
+                escapeshellarg(BASE_PATH . '/public'),
+                escapeshellarg(BASE_PATH . '/public/router.php')
+            ));
+            break;
+
+        default:
+            $lines = file(__FILE__) ?: [];
+            foreach (array_slice($lines, 3, 11) as $line) {
+                echo ltrim(substr($line, 2) ?: '', ' '), '';
+            }
+    }
+} catch (Throwable $e) {
+    $out($red('Erreur : ' . $e->getMessage()));
+    if ($e instanceof PDOException) {
+        $out($yellow('  Vérifiez les paramètres DB_* de votre fichier .env et que MySQL/MariaDB est démarré.'));
+    }
+    exit(1);
+}

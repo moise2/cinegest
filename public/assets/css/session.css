@@ -1,0 +1,22 @@
+/* Fenêtre d'expiration de session (espace pro et site public) */
+.cg-session { position: fixed; inset: 0; z-index: 3000; display: grid; place-items: center; padding: 1.25rem; background: rgba(10, 14, 28, .62); backdrop-filter: blur(3px); opacity: 0; transition: opacity .2s; }
+.cg-session.is-open { opacity: 1; }
+.cg-session-card { width: min(420px, 100%); padding: 2rem 1.75rem 1.6rem; background: #fff; box-shadow: 0 30px 80px -20px rgba(10, 14, 28, .55); font-family: inherit; text-align: center; transform: translateY(8px); transition: transform .25s; }
+.cg-session.is-open .cg-session-card { transform: none; }
+.cg-session-kicker { display: inline-flex; align-items: center; gap: .5rem; font-size: .66rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #e5484d; }
+.cg-session-kicker::before, .cg-session-kicker::after { content: ''; width: 18px; height: 1.5px; background: currentColor; }
+.cg-session-card h2 { margin: .7rem 0 .5rem; font-size: 1.25rem; font-weight: 600; letter-spacing: -.01em; color: #101522; }
+.cg-session-text { margin: 0 0 1.1rem; font-size: .88rem; line-height: 1.6; color: #5b6475; }
+.cg-session-count { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 84px; height: 84px; margin-bottom: 1.3rem; background: #101522; color: #fff; }
+.cg-session-count b { font-size: 1.9rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.cg-session-count span { margin-top: .25rem; font-size: .62rem; letter-spacing: .12em; text-transform: uppercase; color: #8e9bbf; }
+.cg-session.is-final .cg-session-count { background: #e5484d; }
+.cg-session.is-final .cg-session-count span { color: rgba(255, 255, 255, .75); }
+.cg-session-actions { display: flex; gap: .6rem; justify-content: center; flex-wrap: wrap; }
+.cg-session-actions button { min-width: 150px; padding: .75rem 1.1rem; border: 1px solid #101522; font: inherit; font-size: .86rem; font-weight: 600; cursor: pointer; transition: background .2s, color .2s, border-color .2s; }
+.cg-session-stay { background: #101522; color: #fff; }
+.cg-session-stay:hover { background: #3461e8; border-color: #3461e8; }
+.cg-session-out { background: #fff; color: #101522; }
+.cg-session-out:hover { border-color: #e5484d; color: #e5484d; }
+.cg-session-actions button[hidden] { display: none; }
+@media print { .cg-session { display: none !important; } }

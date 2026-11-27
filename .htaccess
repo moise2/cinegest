@@ -1,0 +1,10 @@
+# Si la racine web pointe sur le dossier du projet (hébergement mutualisé),
+# toutes les requêtes sont redirigées vers /public.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+<FilesMatch "^\.env|composer\.(json|lock)$">
+    Require all denied
+</FilesMatch>

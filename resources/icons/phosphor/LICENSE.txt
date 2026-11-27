@@ -1,0 +1,2 @@
+Icones : Phosphor Icons (https://phosphoricons.com), style duotone, version 2.1.1.
+Licence MIT - Copyright (c) 2020 Phosphor Icons.

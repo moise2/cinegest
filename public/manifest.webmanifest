@@ -1,0 +1,15 @@
+{
+    "name": "CinéGest",
+    "short_name": "CinéGest",
+    "description": "Films, acteurs et lieux de tournage des productions CinéGest.",
+    "start_url": "./",
+    "scope": "./",
+    "display": "standalone",
+    "orientation": "portrait-primary",
+    "background_color": "#0a0a0d",
+    "theme_color": "#0a0a0d",
+    "lang": "fr",
+    "icons": [
+        { "src": "assets/img/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    ]
+}

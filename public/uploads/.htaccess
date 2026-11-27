@@ -1,0 +1,8 @@
+# Aucun script ne doit jamais s'exécuter depuis le dossier des téléversements
+<FilesMatch "\.(php|phtml|php\d|phar|pl|py|cgi|sh)$">
+    Require all denied
+</FilesMatch>
+Options -Indexes -ExecCGI
+<IfModule mod_php.c>
+    php_flag engine off
+</IfModule>
