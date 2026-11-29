@@ -20,9 +20,12 @@ $router->get('/', [HomeController::class, 'index']);
 $router->get('/recherche', [HomeController::class, 'search']);
 $router->get('/a-propos', [HomeController::class, 'about']);
 $router->post('/traduction', [TranslateController::class, 'translate']);
+$router->post('/actualites/vu', [\App\Controllers\Front\NewsController::class, 'seen']);
 $router->get('/hors-ligne', [HomeController::class, 'offline']);
 
 $router->get('/films', [FilmController::class, 'index']);
+$router->get('/series', [FilmController::class, 'series']);
+$router->get('/series/{slug}', [FilmController::class, 'show']);
 $router->get('/films/{slug}', [FilmController::class, 'show']);
 
 $router->get('/acteurs', [ActeurController::class, 'index']);
@@ -50,4 +53,5 @@ $router->group(['middleware' => ['auth']], static function ($router): void {
     $router->post('/mon-compte', [AccountController::class, 'update']);
     $router->post('/mon-compte/mot-de-passe', [AccountController::class, 'password']);
     $router->post('/favoris', [AccountController::class, 'favorite']);
+    $router->post('/films/{id}/note', [\App\Controllers\Front\RatingController::class, 'rate']);
 });

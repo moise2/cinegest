@@ -22,8 +22,10 @@ $editing = $item !== null;
                 <div class="card-body form-grid">
                     <?= Form::input('titre', 'Titre du film', $item['titre'] ?? null, 'text', ['required' => true, 'col' => 'full', 'placeholder' => 'Ex. Les Lumières d\'Abidjan']) ?>
                     <?= Form::select('genre', 'Genre', array_combine($genres, $genres), $item['genre'] ?? null, ['required' => true, 'placeholder' => '— Choisir —']) ?>
+                    <?= Form::select('type_production', 'Type de production', Lists::options(Lists::TYPE_PRODUCTIONS), $item['type_production'] ?? 'film', ['required' => true]) ?>
                     <?= Form::select('statut', 'Statut de production', Lists::options($statuts), $item['statut'] ?? 'en_preparation', ['required' => true]) ?>
-                    <?= Form::textarea('synopsis', 'Synopsis', $item['synopsis'] ?? null, ['rows' => 6, 'col' => 'full', 'placeholder' => 'Résumé de l\'histoire…']) ?>
+                    <?= Form::textarea('synopsis', 'Synopsis', $item['synopsis'] ?? null, ['rows' => 8, 'col' => 'full', 'placeholder' => 'De quoi parle le film ? Séparez les paragraphes par une ligne vide.']) ?>
+                    <?= Form::input('themes', 'Thèmes', $item['themes'] ?? null, 'text', ['col' => 'full', 'placeholder' => 'Ex. : Famille, retour aux sources, humour (séparés par des virgules)']) ?>
                     <div class="form-section">Production</div>
                     <?= Form::input('duree', 'Durée (minutes)', $item['duree'] ?? null, 'number', ['attrs' => ['min' => 1, 'max' => 1000]]) ?>
                     <?= Form::input('budget', 'Budget (' . config('app.currency') . ')', isset($item['budget']) ? (int) $item['budget'] : null, 'text', ['attrs' => ['inputmode' => 'decimal'], 'placeholder' => 'Ex. 250 000 000']) ?>

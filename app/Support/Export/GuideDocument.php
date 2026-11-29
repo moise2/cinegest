@@ -69,7 +69,17 @@ final class GuideDocument
     /** Signature du contenu, pour le cache des fichiers générés. */
     public function hash(string $format, string $engine): string
     {
-        return md5(json_encode([$format, $engine, Guide::VERSION, $this->kind, $this->title, $this->subtitle, $this->sections, $this->matrix, date('Y-m'), filemtime(__FILE__)]) ?: '');
+        return md5(json_encode([$format, $engine, Guide::VERSION, $this->kind, $this->title, $this->subtitle, $this->sections, $this->matrix, date('Y-m'), filemtime(__FILE__), self::shotsStamp()]) ?: '');
+    }
+
+    /** Date de la capture d'écran la plus récente : une capture refaite régénère les documents. */
+    private static function shotsStamp(): int
+    {
+        $latest = 0;
+        foreach (glob(BASE_PATH . '/public/assets/img/guide/*.jpg') ?: [] as $img) {
+            $latest = max($latest, (int) filemtime($img));
+        }
+        return $latest;
     }
 
     private static function slug(string $text): string

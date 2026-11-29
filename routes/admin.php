@@ -52,6 +52,10 @@ $router->group(['prefix' => '/admin', 'middleware' => ['auth', 'staff']], static
     $router->post('/films/{id}/casting', [FilmController::class, 'addCasting'])->middleware('can:films.edit');
     $router->delete('/films/{id}/casting/{acteurId}', [FilmController::class, 'removeCasting'])->middleware('can:films.edit');
     $router->post('/films/{id}/equipes', [FilmController::class, 'attachEquipe'])->middleware('can:films.edit');
+    $router->post('/films/{id}/saisons', [FilmController::class, 'addSaison'])->middleware('can:films.edit');
+    $router->delete('/films/{id}/saisons/{saisonId}', [FilmController::class, 'deleteSaison'])->middleware('can:films.edit');
+    $router->post('/films/{id}/episodes', [FilmController::class, 'addEpisode'])->middleware('can:films.edit');
+    $router->delete('/films/{id}/episodes/{episodeId}', [FilmController::class, 'deleteEpisode'])->middleware('can:films.edit');
     $router->delete('/films/{id}/equipes/{equipeId}', [FilmController::class, 'detachEquipe'])->middleware('can:films.edit');
 
     $router->resource('/scenes', SceneController::class, 'scenes');

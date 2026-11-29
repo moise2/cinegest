@@ -11,7 +11,7 @@ $menu = [
         ['/admin', 'Tableau de bord', 'grid', 'dashboard.view'],
     ],
     'Production' => [
-        ['/admin/films', 'Films', 'film', 'films.view'],
+        ['/admin/films', 'Films & séries', 'film', 'films.view'],
         ['/admin/scenes', 'Scènes', 'video', 'scenes.view'],
         ['/admin/lieux', 'Lieux de tournage', 'map-pin', 'lieux.view'],
     ],

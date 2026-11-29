@@ -18,3 +18,7 @@ Thumbs.db
 # Anciens manuels (remplacés par les guides générés par l'application)
 /manuel_utilisateur.docx
 /manuel_utilisateur.pdf
+
+# Matériaux de travail des images (régénérables : bin/poster-sources.php, candidats de visages)
+/storage/faces/
+/storage/posters/

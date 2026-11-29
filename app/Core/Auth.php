@@ -40,6 +40,8 @@ final class Auth
         Csrf::refresh();
         $_SESSION['auth_id'] = (int) $user['id'];
         $_SESSION['auth_at'] = time();
+        self::$loaded = false;
+        \App\Support\NewsSeen::syncToAccount();
 
         // Alerte de sécurité : connexion depuis une adresse différente de la précédente
         $local = static fn (string $a) => in_array($a, ['127.0.0.1', '::1'], true);

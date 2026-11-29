@@ -367,3 +367,19 @@ function session_tags(): string
         . '<link rel="stylesheet" href="' . e(asset('css/session.css')) . '">'
         . '<script src="' . e(asset('js/session.js')) . '" defer></script>';
 }
+
+/** Étoile vectorielle (pleine ou contour). */
+function star_svg(): string
+{
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 16.8l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>';
+}
+
+/** Rangée de 5 étoiles remplie selon une moyenne (ex. 4,3 → 86 %). */
+function stars(?float $avg, string $class = ''): string
+{
+    $pct = $avg ? max(0, min(100, $avg / 5 * 100)) : 0;
+    $row = str_repeat(star_svg(), 5);
+    $label = $avg ? number_format($avg, 1, ',', ' ') . ' sur 5' : 'Pas encore noté';
+    return '<span class="stars ' . e($class) . '" role="img" aria-label="' . e($label) . '"><span class="stars-bg">' . $row . '</span>'
+        . '<span class="stars-fg" style="width:' . round($pct, 1) . '%">' . $row . '</span></span>';
+}

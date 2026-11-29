@@ -125,7 +125,7 @@ try {
             require_once BASE_PATH . '/database/seeds/DatabaseSeeder.php';
             $target = BASE_PATH . '/database/cinegest.sql';
             $name = str_replace('`', '', (string) Config::get('database.database', 'cinegest'));
-            $tables = ['notifications', 'activity_logs', 'login_attempts', 'contrats', 'travailler_sur', 'techniciens', 'equipes_techniques',
+            $tables = ['notes', 'news_seen', 'episode_acteur', 'episodes', 'saisons', 'favoris', 'notifications', 'activity_logs', 'login_attempts', 'contrats', 'travailler_sur', 'techniciens', 'equipes_techniques',
                 'apparaitre', 'jouer', 'acteurs', 'scenes', 'lieux_tournage', 'films', 'user_role', 'role_permission',
                 'permissions', 'roles', 'users', 'migrations'];
             $lines = [
@@ -208,6 +208,15 @@ try {
                 $out(sprintf('  %-22s %d permission(s)', $name, count(array_unique($rolePerms))));
             }
             $out($green('OK  Permissions par défaut réappliquées.'));
+            break;
+
+        case 'content:films':
+            // Synopsis, thèmes, personnages et scènes des films de démonstration
+            $n = 0;
+            foreach (array_merge(\App\Support\FilmContent::statements(), \App\Support\SeriesContent::statements(), \App\Support\RatingsContent::statements()) as $stmt) {
+                $n += Database::execute($stmt);
+            }
+            $out($green("OK  Fiches films mises à jour ($n lignes modifiées)."));
             break;
 
         case 'places:images':

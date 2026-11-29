@@ -22,6 +22,7 @@ $principaux = count(array_filter($films, fn ($f) => $f['type_role'] === 'princip
                 <?php if ($principaux): ?><span class="dot-sep"></span><span><?= $principaux ?> rôle<?= $principaux > 1 ? 's' : '' ?> principal<?= $principaux > 1 ? 'aux' : '' ?></span><?php endif ?>
             </div>
             <?php if ($acteur['biographie']): ?><p class="lead" style="margin-top:18px"><?= nl2br(e($acteur['biographie'])) ?></p><?php endif ?>
+            <?php if (str_contains((string) $acteur['photo'], '/visage-')): ?><p class="img-credit" style="border:0;padding:0;margin-top:10px">Portrait de synthèse généré par IA : personne fictive, usage de démonstration.</p><?php endif ?>
             <div style="margin-top:18px"><?= $this->insert('front/partials/fav-button', ['type' => 'acteur', 'id' => (int) $acteur['id'], 'class' => 'btn btn-light']) ?></div>
         </div>
     </header>

@@ -35,6 +35,7 @@ $canEdit = can('films.edit');
                 <dl class="kv mb-0">
                     <dt><?= icon('clock') ?>Durée</dt><dd><?= e(duration($f['duree'] ? (int) $f['duree'] : null)) ?></dd>
                     <dt><?= icon('wallet') ?>Budget</dt><dd><?= e(money($f['budget'])) ?></dd>
+                    <dt><?= icon('star') ?>Note du public</dt><dd><?= !empty($f['note_moyenne']) ? e(number_format((float) $f['note_moyenne'], 1, ',', ' ')) . ' / 5 · ' . (int) $f['nb_notes'] . ' avis' : ($f['statut'] === 'sorti' ? 'Aucun avis' : 'Ouvre à la sortie') ?></dd>
                     <dt><?= icon('calendar') ?>Début tournage</dt><dd><?= e(date_fr($f['date_debut_tournage'])) ?></dd>
                     <dt><?= icon('calendar') ?>Sortie</dt><dd><?= e(date_fr($f['date_sortie'])) ?></dd>
                     <dt><?= icon('video') ?>Scènes</dt><dd><?= count($scenes) ?></dd>
@@ -47,11 +48,103 @@ $canEdit = can('films.edit');
     <div class="col-xl-8">
         <div class="card">
             <div class="tabs" data-tabs role="tablist">
+                <?php if (($f['type_production'] ?? 'film') === 'serie'): ?><button class="tab" type="button" data-tab="saisons"><?= icon('layers') ?> Saisons <span class="count"><?= count($saisons) ?></span></button><?php endif ?>
                 <button class="tab" type="button" data-tab="casting"><?= icon('star') ?> Casting <span class="count"><?= count($casting) ?></span></button>
                 <button class="tab" type="button" data-tab="scenes"><?= icon('video') ?> Scènes <span class="count"><?= count($scenes) ?></span></button>
                 <button class="tab" type="button" data-tab="equipes"><?= icon('layers') ?> Équipes <span class="count"><?= count($equipes) ?></span></button>
                 <?php if (can('contrats.view')): ?><button class="tab" type="button" data-tab="contrats"><?= icon('file-text') ?> Contrats <span class="count"><?= count($contrats) ?></span></button><?php endif ?>
             </div>
+
+            <?php if (($f['type_production'] ?? 'film') === 'serie'):
+                $nextSaison = $saisons ? max(array_column($saisons, 'numero')) + 1 : 1; ?>
+            <!-- Saisons et épisodes -->
+            <div class="tab-pane" data-pane="saisons">
+                <?php if ($canEdit): ?>
+                    <details class="card-body" style="border-bottom:1px solid var(--border-2)" <?= $saisons ? '' : 'open' ?>>
+                        <summary class="fw-600" style="cursor:pointer"><?= icon('plus') ?> Ajouter une saison</summary>
+                        <form method="post" action="<?= e(url('/admin/films/' . $f['id'] . '/saisons')) ?>" class="form-grid cols-3" style="margin-top:1rem;align-items:end">
+                            <?= csrf_field() ?>
+                            <?= \App\Support\Form::input('numero', 'Numéro', $nextSaison, 'number', ['required' => true, 'min' => 1]) ?>
+                            <?= \App\Support\Form::input('titre', 'Titre (facultatif)', null, 'text', ['placeholder' => 'Ex. : L\'héritage']) ?>
+                            <?= \App\Support\Form::input('annee', 'Année', date('Y'), 'number', ['min' => 1950, 'max' => 2100]) ?>
+                            <?= \App\Support\Form::textarea('synopsis', 'Résumé de la saison', null, ['rows' => 2, 'col' => 'full']) ?>
+                            <div><button class="btn btn-primary" type="submit"><?= icon('plus') ?> Ajouter la saison</button></div>
+                        </form>
+                    </details>
+                    <?php if ($saisons): ?>
+                        <details class="card-body" style="border-bottom:1px solid var(--border-2)">
+                            <summary class="fw-600" style="cursor:pointer"><?= icon('plus') ?> Ajouter un épisode</summary>
+                            <form method="post" action="<?= e(url('/admin/films/' . $f['id'] . '/episodes')) ?>" class="form-grid cols-3" style="margin-top:1rem;align-items:end">
+                                <?= csrf_field() ?>
+                                <?php $opts = []; foreach ($saisons as $sa) { $opts[$sa['id']] = 'Saison ' . $sa['numero'] . ($sa['titre'] ? ' — ' . $sa['titre'] : ''); } ?>
+                                <?= \App\Support\Form::select('saison_id', 'Saison', $opts, end($saisons)['id'], ['required' => true]) ?>
+                                <?= \App\Support\Form::input('numero', 'Numéro de l\'épisode', count(end($saisons)['episodes']) + 1, 'number', ['required' => true, 'min' => 1]) ?>
+                                <?= \App\Support\Form::input('titre', 'Titre', null, 'text', ['required' => true]) ?>
+                                <?= \App\Support\Form::input('duree', 'Durée (minutes)', null, 'number', ['min' => 1]) ?>
+                                <?= \App\Support\Form::input('date_diffusion', 'Date de diffusion', null, 'date') ?>
+                                <?= \App\Support\Form::input('realisateur', 'Réalisation', null, 'text') ?>
+                                <?= \App\Support\Form::select('statut', 'Statut', Lists::options(Lists::EPISODE_STATUTS), 'en_ecriture') ?>
+                                <?= \App\Support\Form::textarea('resume', 'Résumé de l\'épisode', null, ['rows' => 3, 'col' => 'full']) ?>
+                                <?php if ($casting): ?>
+                                    <div class="form-group" style="grid-column:1/-1">
+                                        <label class="form-label">Personnages présents</label>
+                                        <div style="display:flex;flex-wrap:wrap;gap:.4rem 1.2rem">
+                                            <?php foreach ($casting as $a): ?>
+                                                <label style="display:inline-flex;align-items:center;gap:.4rem;font-size:.85rem"><input type="checkbox" name="acteurs[]" value="<?= (int) $a['id'] ?>"> <?= e($a['nom_personnage']) ?> <span class="text-muted">(<?= e($a['prenoms'] . ' ' . $a['nom']) ?>)</span></label>
+                                            <?php endforeach ?>
+                                        </div>
+                                    </div>
+                                <?php endif ?>
+                                <div><button class="btn btn-primary" type="submit"><?= icon('plus') ?> Ajouter l'épisode</button></div>
+                            </form>
+                        </details>
+                    <?php endif ?>
+                <?php endif ?>
+                <?php if ($saisons): ?>
+                    <?php foreach ($saisons as $sa): ?>
+                        <div class="card-body" style="border-bottom:1px solid var(--border-2);padding-bottom:.5rem">
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem">
+                                <div><strong>Saison <?= (int) $sa['numero'] ?><?= $sa['titre'] ? ' — ' . e($sa['titre']) : '' ?></strong> <span class="text-muted fs-12"><?= $sa['annee'] ? (int) $sa['annee'] . ' · ' : '' ?><?= count($sa['episodes']) ?> épisode<?= count($sa['episodes']) > 1 ? 's' : '' ?></span></div>
+                                <?php if ($canEdit): ?>
+                                    <form method="post" action="<?= e(url('/admin/films/' . $f['id'] . '/saisons/' . $sa['id'])) ?>" data-confirm="Supprimer la saison <?= (int) $sa['numero'] ?> et tous ses épisodes ?">
+                                        <?= csrf_field() ?><?= method_field('DELETE') ?>
+                                        <button class="btn btn-sm btn-danger-light"><?= icon('trash') ?> Supprimer la saison</button>
+                                    </form>
+                                <?php endif ?>
+                            </div>
+                        </div>
+                        <?php if ($sa['episodes']): ?>
+                            <div class="table-responsive">
+                                <table class="table">
+                                    <thead><tr><th>N°</th><th>Épisode</th><th>Diffusion</th><th>Statut</th><th>Personnages</th><?php if ($canEdit): ?><th></th><?php endif ?></tr></thead>
+                                    <tbody>
+                                    <?php foreach ($sa['episodes'] as $ep): ?>
+                                        <tr>
+                                            <td><strong>É<?= (int) $ep['numero'] ?></strong></td>
+                                            <td><strong><?= e($ep['titre']) ?></strong><?php if ($ep['resume']): ?><span class="d-block text-muted fs-12" style="max-width:360px;white-space:normal"><?= e(str_limit($ep['resume'], 110)) ?></span><?php endif ?></td>
+                                            <td class="nowrap fs-12"><?= e(date_fr($ep['date_diffusion'])) ?></td>
+                                            <td><?= Lists::badge(Lists::EPISODE_STATUTS, $ep['statut']) ?></td>
+                                            <td class="fs-12"><?= e(implode(', ', array_map(static fn ($p) => $p['nom_personnage'] ?: $p['prenoms'], $ep['acteurs']))) ?></td>
+                                            <?php if ($canEdit): ?>
+                                                <td class="text-end">
+                                                    <form method="post" action="<?= e(url('/admin/films/' . $f['id'] . '/episodes/' . $ep['id'])) ?>" data-confirm="Supprimer l'épisode « <?= e($ep['titre']) ?> » ?">
+                                                        <?= csrf_field() ?><?= method_field('DELETE') ?>
+                                                        <button class="btn btn-icon btn-sm btn-danger-light" title="Supprimer"><?= icon('x') ?></button>
+                                                    </form>
+                                                </td>
+                                            <?php endif ?>
+                                        </tr>
+                                    <?php endforeach ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        <?php endif ?>
+                    <?php endforeach ?>
+                <?php else: ?>
+                    <?= $this->insert('admin/partials/empty', ['icon' => 'layers', 'title' => 'Aucune saison', 'text' => 'Ajoutez la première saison de cette série.', 'action' => null]) ?>
+                <?php endif ?>
+            </div>
+            <?php endif ?>
 
             <!-- Casting (association « jouer ») -->
             <div class="tab-pane" data-pane="casting">
@@ -60,6 +153,7 @@ $canEdit = can('films.edit');
                         <?= csrf_field() ?>
                         <?= \App\Support\Form::select('acteur_id', 'Acteur', $acteurs, null, ['placeholder' => '— Choisir un acteur —', 'required' => true]) ?>
                         <?= \App\Support\Form::input('nom_personnage', 'Personnage', null, 'text', ['placeholder' => 'Nom du personnage', 'required' => true]) ?>
+                        <?= \App\Support\Form::input('description_personnage', 'Description du personnage', null, 'text', ['placeholder' => 'Qui est-il, que veut-il ? (facultatif)', 'col' => 'full']) ?>
                         <div class="form-group" style="display:flex;gap:.5rem;align-items:flex-end">
                             <div style="flex:1"><?= \App\Support\Form::select('type_role', 'Type de rôle', Lists::options(Lists::TYPE_ROLES), 'secondaire') ?></div>
                             <button class="btn btn-primary" type="submit" title="Ajouter au casting" style="min-height:2.45rem"><?= icon('plus') ?></button>
@@ -75,7 +169,7 @@ $canEdit = can('films.edit');
                                 <tr>
                                     <td><div class="user-cell"><?= $this->insert('admin/partials/avatar', ['person' => $a, 'class' => 'avatar-sm avatar-rounded']) ?>
                                         <div><a class="link" href="<?= e(url('/admin/acteurs/' . $a['id'])) ?>"><?= e($a['prenoms'] . ' ' . $a['nom']) ?></a><span><?= e($a['nationalite'] ?? '') ?></span></div></div></td>
-                                    <td><strong><?= e($a['nom_personnage']) ?></strong></td>
+                                    <td><strong><?= e($a['nom_personnage']) ?></strong><?php if (!empty($a['description_personnage'])): ?><span class="d-block text-muted fs-12" style="max-width:340px;white-space:normal"><?= e(str_limit($a['description_personnage'], 110)) ?></span><?php endif ?></td>
                                     <td><?= Lists::badge(Lists::TYPE_ROLES, $a['type_role']) ?></td>
                                     <?php if ($canEdit): ?>
                                         <td class="text-end">

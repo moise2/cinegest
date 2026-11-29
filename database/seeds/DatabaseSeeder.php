@@ -45,6 +45,10 @@ final class DatabaseSeeder
         if ($demo) {
             $this->demo();
             $this->notifications();
+            // Fiches films complètes (synopsis, thèmes, personnages, scènes)
+            foreach (array_merge(\App\Support\FilmContent::statements(), \App\Support\SeriesContent::statements(), \App\Support\RatingsContent::statements()) as $stmt) {
+                $this->sql !== null ? ($this->sql)($stmt) : Database::execute($stmt);
+            }
         }
     }
 

@@ -29,7 +29,9 @@ final class FilmController extends ResourceController
         return [
             'titre'               => 'required|string|max:190',
             'genre'               => 'required|in:' . implode(',', Lists::GENRES),
+            'type_production'     => 'required|in:' . implode(',', array_keys(Lists::TYPE_PRODUCTIONS)),
             'synopsis'            => 'nullable|string|max:5000',
+            'themes'              => 'nullable|string|max:255',
             'duree'               => 'nullable|integer|min:1|max:1000',
             'budget'              => 'nullable|numeric|min:0',
             'date_debut_tournage' => 'nullable|date',
@@ -82,6 +84,7 @@ final class FilmController extends ResourceController
         $id = (int) $item['id'];
         return [
             'casting'  => Film::casting($id),
+            'saisons'  => Film::saisons($id),
             'scenes'   => Film::scenes($id),
             'equipes'  => Film::equipes($id),
             'contrats' => Film::contrats($id),
@@ -99,9 +102,10 @@ final class FilmController extends ResourceController
             'acteur_id'      => 'required|integer|exists:acteurs,id',
             'nom_personnage' => 'required|string|max:150',
             'type_role'      => 'required|in:' . implode(',', array_keys(Lists::TYPE_ROLES)),
-        ], ['acteur_id' => 'Acteur', 'nom_personnage' => 'Personnage', 'type_role' => 'Type de rôle']);
+            'description_personnage' => 'nullable|string|max:1000',
+        ], ['acteur_id' => 'Acteur', 'nom_personnage' => 'Personnage', 'type_role' => 'Type de rôle', 'description_personnage' => 'Description du personnage']);
 
-        Film::addCasting($id, $data['acteur_id'], $data['nom_personnage'], $data['type_role']);
+        Film::addCasting($id, $data['acteur_id'], $data['nom_personnage'], $data['type_role'], ($data['description_personnage'] ?? '') !== '' ? $data['description_personnage'] : null);
         $acteur = Acteur::find($data['acteur_id']);
         Notification::toPermission('films.view', 'casting',
             'Casting de « ' . $film['titre'] . ' » : ' . ($acteur['nom_complet'] ?? 'un acteur') . ' rejoint la distribution',
@@ -110,6 +114,72 @@ final class FilmController extends ResourceController
         ActivityLog::record('update', "Casting de « {$film['titre']} » : ajout de {$data['nom_personnage']}", 'films', $id);
         $this->success('Le casting a été mis à jour.');
         return $this->redirect("/admin/films/{$id}?tab=casting");
+    }
+
+    /** Ajoute une saison à une série. */
+    public function addSaison(Request $request, int $id): Response
+    {
+        $film = Film::findOrFail($id);
+        $data = $this->validate($request, [
+            'numero'   => 'required|integer|min:1|max:99',
+            'titre'    => 'nullable|string|max:190',
+            'annee'    => 'nullable|integer|min:1950|max:2100',
+            'synopsis' => 'nullable|string|max:2000',
+        ], ['numero' => 'Numéro de saison', 'titre' => 'Titre', 'annee' => 'Année', 'synopsis' => 'Résumé de la saison']);
+        if (\App\Core\Database::scalar('SELECT COUNT(*) FROM saisons WHERE film_id = ? AND numero = ?', [$id, $data['numero']])) {
+            throw \App\Core\Exceptions\ValidationException::withMessage('numero', 'Cette saison existe déjà.', $request->all());
+        }
+        Film::addSaison($id, (int) $data['numero'], $data['titre'] ?: null, $data['annee'] ? (int) $data['annee'] : null, $data['synopsis'] ?: null);
+        ActivityLog::record('create', "Saison {$data['numero']} ajoutée à « {$film['titre']} »", 'films', $id);
+        $this->success("La saison {$data['numero']} a été ajoutée.");
+        return $this->redirect("/admin/films/{$id}?tab=saisons");
+    }
+
+    public function deleteSaison(Request $request, int $id, int $saisonId): Response
+    {
+        $film = Film::findOrFail($id);
+        \App\Core\Database::execute('DELETE FROM saisons WHERE id = ? AND film_id = ?', [$saisonId, $id]);
+        ActivityLog::record('delete', "Saison supprimée de « {$film['titre']} »", 'films', $id);
+        $this->success('La saison et ses épisodes ont été supprimés.');
+        return $this->redirect("/admin/films/{$id}?tab=saisons");
+    }
+
+    /** Ajoute un épisode à une saison, avec les acteurs présents. */
+    public function addEpisode(Request $request, int $id): Response
+    {
+        $film = Film::findOrFail($id);
+        $data = $this->validate($request, [
+            'saison_id'      => 'required|integer',
+            'numero'         => 'required|integer|min:1|max:999',
+            'titre'          => 'required|string|max:190',
+            'resume'         => 'nullable|string|max:3000',
+            'duree'          => 'nullable|integer|min:1|max:600',
+            'date_diffusion' => 'nullable|date',
+            'realisateur'    => 'nullable|string|max:150',
+            'statut'         => 'required|in:' . implode(',', array_keys(Lists::EPISODE_STATUTS)),
+        ], ['saison_id' => 'Saison', 'numero' => 'Numéro', 'titre' => 'Titre', 'resume' => 'Résumé', 'duree' => 'Durée', 'date_diffusion' => 'Date de diffusion', 'realisateur' => 'Réalisation', 'statut' => 'Statut']);
+        $saison = \App\Core\Database::first('SELECT * FROM saisons WHERE id = ? AND film_id = ?', [(int) $data['saison_id'], $id]);
+        if (!$saison) {
+            throw \App\Core\Exceptions\ValidationException::withMessage('saison_id', 'Choisissez une saison de cette série.', $request->all());
+        }
+        if (\App\Core\Database::scalar('SELECT COUNT(*) FROM episodes WHERE saison_id = ? AND numero = ?', [(int) $saison['id'], $data['numero']])) {
+            throw \App\Core\Exceptions\ValidationException::withMessage('numero', 'Ce numéro d\'épisode existe déjà dans cette saison.', $request->all());
+        }
+        $cast = array_map('intval', array_column(Film::casting($id), 'id'));
+        $acteurs = array_values(array_intersect(array_map('intval', (array) $request->input('acteurs', [])), $cast));
+        Film::addEpisode((int) $saison['id'], $data, $acteurs);
+        ActivityLog::record('create', "Épisode S{$saison['numero']}E{$data['numero']} « {$data['titre']} » ajouté à « {$film['titre']} »", 'films', $id);
+        $this->success("L'épisode « {$data['titre']} » a été ajouté.");
+        return $this->redirect("/admin/films/{$id}?tab=saisons");
+    }
+
+    public function deleteEpisode(Request $request, int $id, int $episodeId): Response
+    {
+        $film = Film::findOrFail($id);
+        \App\Core\Database::execute('DELETE e FROM episodes e JOIN saisons s ON s.id = e.saison_id WHERE e.id = ? AND s.film_id = ?', [$episodeId, $id]);
+        ActivityLog::record('delete', "Épisode supprimé de « {$film['titre']} »", 'films', $id);
+        $this->success("L'épisode a été supprimé.");
+        return $this->redirect("/admin/films/{$id}?tab=saisons");
     }
 
     public function removeCasting(Request $request, int $id, int $acteurId): Response

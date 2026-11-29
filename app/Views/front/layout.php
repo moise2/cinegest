@@ -12,6 +12,7 @@ $statut = (string) (request()?->query('statut', '') ?? '');
 $menu = [
     ['/', 'Accueil', 'home', $path === '/'],
     ['/films', 'Films', 'film', $path === '/films' && $statut === '' || str_starts_with($path, '/films/')],
+    ['/series', 'Séries', 'layers', is_active('/series')],
     ['/acteurs', 'Acteurs', 'users', is_active('/acteurs')],
     ['/lieux', 'Lieux de tournage', 'map-pin', is_active('/lieux')],
     ['/a-propos', 'À propos', 'info', is_active('/a-propos')],
@@ -121,26 +122,47 @@ $brand = '<span class="brand-mark">' . logo_mark() . '</span><span class="notran
             </div>
             <div class="notif" data-news>
                 <button class="icon-btn" type="button" data-news-toggle aria-label="Actualités" aria-expanded="false">
-                    <?= icon('bell') ?><span class="badge-dot" data-news-count hidden>0</span>
+                    <?= icon('bell') ?><span class="badge-dot" data-news-count <?= $news ? '' : 'hidden' ?>><?= count($news) > 9 ? '9+' : count($news) ?></span>
                 </button>
                 <div class="notif-pop" role="dialog" aria-label="Actualités">
                     <div class="notif-head">
-                        <div><strong>Actualités</strong><small data-news-summary>Les dernières nouvelles des tournages</small></div>
-                        <button type="button" class="btn btn-xs btn-light" data-news-read>Tout lu</button>
+                        <div><strong>Actualités</strong><small data-news-summary><?= $news ? count($news) . ' nouveauté' . (count($news) > 1 ? 's' : '') . ' à découvrir' : 'Vous êtes à jour' ?></small></div>
+                        <?php if ($news): ?><button type="button" class="btn btn-xs btn-light" data-news-read data-endpoint="<?= e(url('/actualites/vu')) ?>">Tout lu</button><?php endif ?>
                     </div>
                     <div class="notif-list">
                         <?php foreach ($news as $n): ?>
-                            <a class="notif-item" href="<?= e($n['url']) ?>" data-at="<?= (int) strtotime($n['at']) ?>">
+                            <a class="notif-item unread" href="<?= e($n['url']) ?>" data-key="<?= e($n['key']) ?>">
                                 <?= $this->insert('front/partials/art', ['seed' => $n['film']['titre'], 'image' => $n['film']['affiche'], 'kicker' => null, 'title' => null, 'foot' => null, 'class' => '']) ?>
                                 <span><span class="kind"><?= e($n['kind']) ?></span><strong><?= e($n['title']) ?></strong><span class="text"><?= e($n['text']) ?></span></span>
                             </a>
                         <?php endforeach ?>
-                        <?php if (!$news): ?><p class="muted" style="padding:16px;text-align:center">Aucune actualité pour le moment.</p><?php endif ?>
+                        <p class="muted notif-empty" style="padding:16px;text-align:center" <?= $news ? 'hidden' : '' ?>>Vous avez tout vu. Les prochaines nouveautés apparaîtront ici.</p>
                     </div>
                     <a class="notif-foot" href="<?= e(url('/films')) ?>">Voir tout le catalogue</a>
                 </div>
             </div>
-            <a href="<?= e($proUrl) ?>" class="btn btn-sm pro-btn"><?= icon(auth() ? 'grid' : 'log-in') ?> <?= e($proLabel) ?></a>
+            <?php if ($me = auth()): $first = explode(' ', trim((string) $me['name']))[0]; ?>
+                <div class="acct" data-acct>
+                    <button type="button" class="acct-btn" data-acct-toggle aria-haspopup="true" aria-expanded="false" aria-label="Mon espace">
+                        <?= $this->insert('front/partials/avatar', ['person' => $me, 'size' => 'acct-avatar']) ?>
+                        <span class="acct-name"><?= e($first) ?></span><?= icon('chevron-down') ?>
+                    </button>
+                    <div class="acct-pop" role="menu" aria-label="Mon espace">
+                        <div class="acct-head">
+                            <?= $this->insert('front/partials/avatar', ['person' => $me, 'size' => 'acct-avatar is-lg']) ?>
+                            <div><strong><?= e($me['name']) ?></strong><small><?= e($me['email']) ?></small></div>
+                        </div>
+                        <a role="menuitem" href="<?= e(url('/mon-compte')) ?>"><?= icon('home') ?><span>Mon espace<small>Mes films, mes acteurs, mes informations</small></span></a>
+                        <a role="menuitem" href="<?= e(url('/mon-compte?onglet=films')) ?>"><?= icon('film') ?><span>Mes films</span></a>
+                        <a role="menuitem" href="<?= e(url('/mon-compte?onglet=acteurs')) ?>"><?= icon('users') ?><span>Mes acteurs</span></a>
+                        <?php if ($isStaff): ?><a role="menuitem" class="is-pro" href="<?= e($proUrl) ?>"><?= icon('grid') ?><span>Espace pro<small>Gestion des productions</small></span></a><?php endif ?>
+                        <form method="post" action="<?= e(url('/deconnexion')) ?>"><?= csrf_field() ?><button type="submit" role="menuitem"><?= icon('log-out') ?><span>Se déconnecter</span></button></form>
+                    </div>
+                </div>
+            <?php else: ?>
+                <a href="<?= e(url('/connexion')) ?>" class="btn btn-sm pro-btn"><?= icon('log-in') ?> Espace pro</a>
+                <a href="<?= e(url('/connexion')) ?>" class="icon-btn login-ico" aria-label="Se connecter"><?= icon('user') ?></a>
+            <?php endif ?>
         </div>
     </header>
 

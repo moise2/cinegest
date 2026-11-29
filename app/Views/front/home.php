@@ -25,7 +25,7 @@ $mini = fn (array $f) => $this->insert('front/partials/art', ['seed' => $f['titr
         <?php if ($featured): ?>
             <section class="hero" data-hero aria-roledescription="carrousel" aria-label="À la une">
                 <?php foreach ($featured as $i => $film): ?>
-                    <?= $this->insert('front/partials/hero-slide', ['film' => $film, 'active' => $i === 0, 'kicker' => 'À la une', 'detail' => false]) ?>
+                    <?= $this->insert('front/partials/hero-slide', ['film' => $film, 'active' => $i === 0, 'kicker' => 'À la une', 'detail' => false, 'index' => $i]) ?>
                 <?php endforeach ?>
                 <?php if (count($featured) > 1): ?>
                     <div class="hero-pager" data-hero-pager>

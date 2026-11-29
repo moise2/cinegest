@@ -33,42 +33,66 @@
     $$('[data-drawer-open]').forEach((b) => b.addEventListener('click', () => setDrawer(!body.classList.contains('drawer-open'))));
     $$('[data-drawer-close]').forEach((b) => b.addEventListener('click', () => setDrawer(false)));
 
-    /* Actualités (cloche) : non-lus calculés d'après la dernière consultation mémorisée */
+    /* Actualités (cloche) : une actualité consultée disparaît de la liste, pour ce navigateur et pour le compte connecté */
     const news = $('[data-news]');
     if (news) {
-        const KEY = 'cg-news-seen';
-        const read = () => { try { return parseInt(localStorage.getItem(KEY) || '0', 10); } catch (e) { return 0; } };
-        const write = (v) => { try { localStorage.setItem(KEY, String(v)); } catch (e) { /* stockage indisponible */ } };
-        const items = $$('.notif-item[data-at]', news);
         const badge = $('[data-news-count]', news);
         const summary = $('[data-news-summary]', news);
         const toggle = $('[data-news-toggle]', news);
-        const latest = Math.max(0, ...items.map((i) => parseInt(i.dataset.at, 10)));
-        const refresh = () => {
-            const seen = read();
-            let n = 0;
-            items.forEach((i) => { const unread = parseInt(i.dataset.at, 10) > seen; i.classList.toggle('unread', unread); if (unread) n++; });
+        const readAll = $('[data-news-read]', news);
+        const empty = $('.notif-empty', news);
+        const endpoint = readAll?.dataset.endpoint;
+        const token = document.querySelector('meta[name="csrf-token"]')?.content || '';
+        const send = (keys) => {
+            if (!endpoint || !keys.length) return;
+            const body = new FormData();
+            body.append('_token', token);
+            keys.forEach((k) => body.append('keys[]', k));
+            // sendBeacon survit à la navigation vers la fiche ; fetch en secours
+            if (!(navigator.sendBeacon && navigator.sendBeacon(endpoint, body))) {
+                fetch(endpoint, { method: 'POST', body, credentials: 'same-origin', keepalive: true }).catch(() => {});
+            }
+        };
+        const update = () => {
+            const n = $$('.notif-item[data-key]', news).length;
             badge.hidden = n === 0;
             badge.textContent = n > 9 ? '9+' : String(n);
-            summary.textContent = n ? `${n} nouveauté${n > 1 ? 's' : ''} depuis votre dernière visite` : 'Vous êtes à jour';
-            return n;
+            summary.textContent = n ? `${n} nouveauté${n > 1 ? 's' : ''} à découvrir` : 'Vous êtes à jour';
+            if (empty) empty.hidden = n > 0;
+            if (readAll) readAll.hidden = n === 0;
         };
-        if (refresh() > 0 && !reduced) { toggle.classList.add('ring'); setTimeout(() => toggle.classList.remove('ring'), 1200); }
-        const markAll = () => { write(latest); badge.hidden = true; summary.textContent = 'Vous êtes à jour'; };
+        const remove = (item) => { item.classList.add('is-leaving'); setTimeout(() => { item.remove(); update(); }, 250); };
+        if ($$('.notif-item[data-key]', news).length && !reduced) { toggle.classList.add('ring'); setTimeout(() => toggle.classList.remove('ring'), 1200); }
         toggle.addEventListener('click', (e) => {
             e.stopPropagation();
             const open = news.classList.toggle('open');
             $('[data-lang]')?.classList.remove('open');
+            $('[data-acct]')?.classList.remove('open');
             toggle.setAttribute('aria-expanded', String(open));
-            if (!open) refresh();
         });
-        $('[data-news-read]', news)?.addEventListener('click', () => { markAll(); refresh(); });
-        items.forEach((i) => i.addEventListener('click', () => {
-            if (parseInt(i.dataset.at, 10) > read()) write(Math.max(read(), parseInt(i.dataset.at, 10)));
-        }));
+        readAll?.addEventListener('click', () => {
+            const items = $$('.notif-item[data-key]', news);
+            send(items.map((i) => i.dataset.key));
+            items.forEach(remove);
+        });
+        $$('.notif-item[data-key]', news).forEach((i) => i.addEventListener('click', () => send([i.dataset.key])));
         document.addEventListener('click', (e) => { if (!news.contains(e.target)) news.classList.remove('open'); });
     }
 
+    /* Menu du compte */
+    const acct = $('[data-acct]');
+    if (acct) {
+        const btn = $('[data-acct-toggle]', acct);
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const open = acct.classList.toggle('open');
+            btn.setAttribute('aria-expanded', String(open));
+            news?.classList.remove('open');
+            $('[data-lang]')?.classList.remove('open');
+        });
+        document.addEventListener('click', (e) => { if (!acct.contains(e.target)) { acct.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); } });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && acct.classList.contains('open')) { acct.classList.remove('open'); btn.focus(); } });
+    }
     /* Favoris : ajout / retrait sans rechargement de la page */
     $$('form[data-fav]').forEach((form) => {
         form.addEventListener('submit', async (e) => {

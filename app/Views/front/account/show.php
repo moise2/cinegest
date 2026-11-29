@@ -11,7 +11,7 @@ $tabs = [
     'apercu'   => ['Accueil', 'home', null],
     'films'    => ['Mes films', 'film', count($films)],
     'acteurs'  => ['Mes acteurs', 'users', count($acteurs)],
-    'profil'   => ['Mon profil', 'user', null],
+    'profil'   => ['Mes informations', 'user', null],
     'securite' => ['Mot de passe', 'key', null],
     'guide'    => ['Aide', 'book', null],
 ];
@@ -34,8 +34,8 @@ if ($acteurs) {
 }
 $plural = static fn (int $n, string $s) => $n . ' ' . $s . ($n > 1 ? 's' : '');
 ?>
-<?php $this->start('title') ?>Mon compte<?php $this->stop() ?>
-<?php $this->start('breadcrumb') ?><?= crumbs($tab === 'apercu' ? ['Mon compte' => null] : ['Mon compte' => '/mon-compte', $tabs[$tab][0] => null]) ?><?php $this->stop() ?>
+<?php $this->start('title') ?>Mon espace<?php $this->stop() ?>
+<?php $this->start('breadcrumb') ?><?= crumbs($tab === 'apercu' ? ['Mon espace' => null] : ['Mon espace' => '/mon-compte', $tabs[$tab][0] => null]) ?><?php $this->stop() ?>
 
 <div class="me">
     <!-- Accueil personnalisé -->

@@ -17,7 +17,7 @@ namespace App\Support;
  */
 final class Guide
 {
-    public const VERSION = '2.0';
+    public const VERSION = '2.1';
 
     /** Guide de l'espace professionnel (équipe de production). */
     public static function staff(): array
@@ -70,18 +70,22 @@ final class Guide
                 'shots' => [['dashboard', 'Tableau de bord complet', 'super'], ['dashboard-prod', 'Tableau de bord d\'un producteur', 'other']],
             ],
             'films' => [
-                'title' => 'Gérer les films', 'icon' => 'film', 'perm' => 'films.view',
-                'lead'  => 'Fiches, statuts, publication, affiche, casting et équipes.',
+                'title' => 'Gérer les films et les séries', 'icon' => 'film', 'perm' => 'films.view',
+                'lead'  => 'Fiches, statuts, publication, casting, équipes, saisons et épisodes.',
                 'intro' => 'Le module Films rassemble toutes les productions. Chaque fiche centralise les informations du film, son statut, sa publication sur le site, son casting, ses scènes, ses équipes et ses contrats.',
                 'steps' => [
-                    'Ouvrez **Films** dans le menu. Recherchez un titre et filtrez par **statut** ou par **genre**.',
+                    'Ouvrez **Films & séries** dans le menu. Recherchez un titre et filtrez par **statut**, par **genre** ou par **type de production** (film, série, documentaire).',
                     'Cliquez sur l\'**œil** pour ouvrir la fiche, sur le **crayon** pour la modifier.',
                     '**Créer un film** (droit « Créer — Films ») : bouton **Nouveau film**. Renseignez le **titre**, le **genre**, le **statut**, le **synopsis**, la **durée** (minutes), le **budget** (FCFA), les dates de **début de tournage** et de **sortie**, et le lien de la **bande-annonce** (YouTube ou Vimeo).',
-                    '**Affiche** : glissez une image dans la zone prévue ou cliquez sur **Choisir** (JPG, PNG ou WEBP, 4 Mo maximum). L\'aperçu s\'affiche aussitôt.',
+                    '**Affiche** : glissez une image dans la zone prévue ou cliquez sur **Choisir** (JPG, PNG ou WEBP, 4 Mo maximum). L\'aperçu s\'affiche aussitôt. Une affiche au format portrait (2:3) s\'affiche en entier sur le site, sans être recadrée.',
                     '**Visibilité** : « Publié sur le site » rend le film visible du public ; « Mettre à la une » le fait défiler dans le grand carrousel de l\'accueil.',
-                    'La fiche du film présente ses onglets **Casting**, **Scènes**, **Équipes** et **Contrats**.',
+                    'La fiche du film présente ses onglets **Casting**, **Scènes**, **Équipes** et **Contrats** (plus **Saisons** pour une série). Pour un film sorti, elle indique aussi la **note du public** (moyenne des étoiles et nombre d\'avis).',
                     '**Casting** (droit « Modifier — Films ») : choisissez un acteur, saisissez le **personnage** et le **type de rôle**, puis cliquez sur **+**. La croix rouge retire l\'acteur du casting.',
                     '**Équipes** (droit « Modifier — Films ») : sélectionnez une équipe technique et rattachez-la au film ; la croix la détache.',
+                    '**Séries** : choisissez le **type de production** « Série » dans la fiche. Un onglet **Saisons** apparaît : ajoutez les saisons (numéro, titre, année, résumé), puis les épisodes (numéro, titre, résumé, durée, date de diffusion, réalisation, statut) en cochant les personnages présents.',
+                    '**Contenu de la fiche publique** : le synopsis (paragraphes séparés par une ligne vide), les **thèmes** et la **description de chaque personnage** au casting apparaissent sur le site.',
+                    '**Aperçu** : le site compose automatiquement un court aperçu animé de chaque production (photo, accroche, personnages, scènes, titre) à partir de sa fiche ; plus la fiche est complète, plus l\'aperçu est riche.',
+                    '**Note du public** : une fois le film **sorti**, les membres connectés peuvent lui attribuer de 1 à 5 étoiles. Les notes ne sont pas ouvertes tant que le film n\'est pas sorti.',
                 ],
                 'table' => ['head' => ['Statut du film', 'Signification'], 'rows' => [
                     ['En préparation', 'Développement, écriture, financement, repérages.'],
@@ -90,9 +94,10 @@ final class Guide
                     ['Sorti', 'Le film est diffusé en salle ou en ligne.'],
                     ['Annulé', 'La production est arrêtée.'],
                 ]],
-                'shots' => [['films', 'Liste des films avec recherche et filtres'], ['film-form', 'Formulaire d\'un film'], ['film-casting', 'Onglet Casting d\'un film']],
+                'shots' => [['films', 'Liste des films et séries avec recherche et filtres'], ['film-form', 'Formulaire d\'un film'], ['film-casting', 'Onglet Casting d\'un film'], ['film-saisons', 'Onglet Saisons d\'une série']],
                 'tips'  => [
-                    'Types de rôle disponibles : **Rôle principal**, **Second rôle**, **Figuration**, **Caméo** et **Voix**.',
+                    'Types de rôle disponibles : **Rôle principal**, **Second rôle**, **Figuration**, **Caméo** et **Voix**. Types de production : **Film**, **Série** et **Documentaire**.',
+                    'Statuts d\'un épisode : **En écriture**, **En tournage**, **Post-production** et **Diffusé**.',
                     'Genres proposés : Action, Animation, Aventure, Biopic, Comédie, Documentaire, Drame, Fantastique, Historique, Horreur, Musical, Policier, Romance, Science-fiction, Thriller.',
                     'La date de sortie ne peut pas précéder le début du tournage. Un film non publié reste visible dans l\'espace pro, mais pas sur le site.',
                 ],
@@ -289,9 +294,10 @@ final class Guide
                     'Cliquez sur **Voir le site public** dans le menu pour vérifier le rendu d\'une fiche.',
                     'Seuls les films **publiés** apparaissent sur le site ; les films **à la une** défilent dans le carrousel de l\'accueil.',
                     'Sur le site, le bouton **Espace pro** vous ramène à tout moment à votre tableau de bord.',
-                    'Les nouveautés (films, tournages, sorties) apparaissent dans les **actualités** (cloche) du site.',
+                    'Les nouveautés (films, tournages, sorties) apparaissent dans les **actualités** (cloche) du site. Chaque actualité disparaît de la liste d\'un visiteur dès qu\'il l\'a consultée.',
+                    'Chaque fiche publique propose un **aperçu** animé et, pour les films sortis, la **note du public** en étoiles.',
                 ],
-                'shots' => [['site-home', 'Page d\'accueil du site public']],
+                'shots' => [['site-home', 'Page d\'accueil du site public'], ['site-film-apercu', 'L\'aperçu d\'une production']],
             ],
             'technique' => [
                 'title' => 'Administration technique', 'icon' => 'key', 'perm' => 'super',
@@ -308,6 +314,7 @@ final class Guide
                     ['php bin/console permissions:sync', 'Crée les permissions manquantes après une mise à jour.'],
                     ['php bin/console roles:reset', 'Rétablit les droits par défaut des rôles standards.'],
                     ['php bin/console places:images', 'Recherche les photos des lieux de tournage.'],
+                    ['php bin/console content:films', 'Charge les contenus de démonstration (fiches complètes, séries, notes).'],
                     ['php bin/console db:export-sql', 'Exporte la base au format SQL.'],
                     ['php bin/console down / up', 'Active / désactive le mode maintenance.'],
                 ]],
@@ -343,7 +350,7 @@ final class Guide
                 'steps' => [
                     'Le site fonctionne sur ordinateur, tablette et téléphone, dans tous les navigateurs récents.',
                     'Aucune inscription n\'est nécessaire pour consulter les films, les acteurs et les lieux.',
-                    'Avec un **compte membre**, vous disposez de votre espace personnel : profil, films favoris et acteurs favoris.',
+                    'Avec un **compte membre**, vous disposez de **Mon espace** : vos films et acteurs favoris, vos informations et votre mot de passe. Vous pouvez aussi **noter** les films sortis.',
                 ],
                 'shots' => [['site-home', 'La page d\'accueil']],
             ],
@@ -352,8 +359,8 @@ final class Guide
                 'lead'  => 'Menu, fil d\'Ariane, pied de page et téléphone.',
                 'intro' => 'Quelques repères suffisent pour circuler partout sur le site.',
                 'steps' => [
-                    'Le **menu** du haut donne accès aux pages **Accueil**, **Films**, **Acteurs**, **Lieux de tournage** et **À propos**. Le bouton menu (trois traits) ouvre le menu complet, notamment sur téléphone.',
-                    'À droite : la **loupe** (recherche), le choix de la **langue**, la **cloche** des actualités et le bouton **Espace pro** (connexion ou accès à votre compte).',
+                    'Le **menu** du haut donne accès aux pages **Accueil**, **Films**, **Séries**, **Acteurs**, **Lieux de tournage** et **À propos**. Le bouton menu (trois traits) ouvre le menu complet, notamment sur téléphone.',
+                    'À droite : la **loupe** (recherche), le choix de la **langue**, la **cloche** des actualités et le bouton de connexion. Une fois connecté, ce bouton laisse place à vos **initiales** : elles ouvrent le menu de votre compte (Mon espace, Mes films, Mes acteurs, Se déconnecter).',
                     'Le **fil d\'Ariane**, en haut de chaque page, indique où vous vous trouvez (Accueil › Films › titre du film) et permet de revenir en arrière en un clic.',
                     'Le **pied de page** reprend les liens utiles, les catégories et la présentation de Cinégest.',
                 ],
@@ -364,9 +371,9 @@ final class Guide
                 'lead'  => 'À la une, à l\'affiche, genres, productions et distribution.',
                 'intro' => 'L\'accueil rassemble l\'essentiel de l\'actualité de nos productions, section par section.',
                 'steps' => [
-                    '**À la une** : le grand carrousel fait défiler les films mis en avant. Utilisez les flèches, les vignettes ou les touches ← et → du clavier ; **Découvrir** ouvre la fiche du film.',
+                    '**À la une** : le grand carrousel fait défiler les films et séries mis en avant. Utilisez les vignettes ou les touches ← et → du clavier ; **Découvrir** ouvre la fiche.',
                     '**Barre des catégories** : choisissez un ou plusieurs genres et lancez la recherche directement depuis l\'accueil.',
-                    '**À l\'affiche** : les films récents, avec un lien **Voir plus** vers le catalogue complet.',
+                    '**À l\'affiche** : les films récents, avec leur affiche, leur statut et la note du public (★), et un lien **Voir plus** vers le catalogue complet.',
                     '**Rire et émotion** : nos deux grands genres, la comédie et le drame, avec leurs films phares.',
                     '**Où en sont nos films ?** : le point sur les productions, statut par statut.',
                     '**Des films en train de prendre vie** : les films actuellement en production et leur avancement.',
@@ -388,16 +395,34 @@ final class Guide
                 'shots' => [['site-search', 'Recherche avec catégories']],
             ],
             'm-films' => [
-                'title' => 'Le catalogue des films', 'icon' => 'film', 'perm' => null,
-                'lead'  => 'Filtres par statut et par genre, tri, fiche d\'un film.',
-                'intro' => 'La page Films présente toutes nos productions publiées.',
+                'title' => 'Les films et les séries', 'icon' => 'film', 'perm' => null,
+                'lead'  => 'Catalogues, fiche complète, aperçu, saisons et épisodes.',
+                'intro' => 'La page **Films** présente nos longs métrages et documentaires, la page **Séries** nos séries. Chaque production dispose d\'une fiche complète.',
                 'steps' => [
                     'Filtrez par **statut** à l\'aide des onglets : Tous, En préparation, En tournage, Post-production, Sorti.',
                     'Choisissez une ou plusieurs **catégories** et **triez** la liste (plus récents, titre de A à Z, budget, durée).',
-                    'Cliquez sur une affiche pour ouvrir la **fiche du film** : synopsis, durée, date de sortie, **bande-annonce**, **distribution** (acteurs et personnages), **scènes** et **lieux de tournage**.',
-                    'Connecté, le bouton **Ajouter aux favoris** enregistre le film dans votre espace.',
+                    'Le statut d\'une production (Prochainement, En tournage…) est indiqué **sous son affiche**, à côté du titre.',
+                    'Cliquez sur une affiche pour ouvrir la **fiche** : une barre de rubriques en haut (**Aperçu**, **L\'histoire**, **Note du public**, **Distribution**, **Scènes**, **Équipe technique**) mène directement à chaque partie.',
+                    '**Aperçu** : cliquez sur **Voir l\'aperçu** pour lancer une courte présentation animée de la production (ambiance, accroche, personnages, scènes). Les boutons permettent de la mettre en pause ou de la relancer.',
+                    '**L\'histoire** : le synopsis complet et les **thèmes** abordés ; **En bref** (à droite) récapitule le type, le statut, le genre, les dates, la durée et le budget.',
+                    'La fiche détaille aussi chaque **personnage** (qui il est, qui le joue, dans combien de scènes il apparaît), les **thèmes** du film et l\'**équipe technique**.',
+                    'La rubrique **Séries** du menu présente les séries. Sur la fiche d\'une série, choisissez une **saison** pour voir ses épisodes : résumé, date de diffusion, durée, réalisation et personnages présents.',
+                    'Connecté, le bouton **Ajouter aux favoris** enregistre le film ou la série dans votre espace.',
                 ],
-                'shots' => [['site-films', 'Catalogue des films'], ['site-film', 'Fiche d\'un film']],
+                'shots' => [['site-films', 'Catalogue des films'], ['site-film', 'Fiche d\'un film'], ['site-film-apercu', 'L\'aperçu animé'], ['site-film-distribution', 'La distribution : acteurs et personnages'], ['site-series', 'Le catalogue des séries'], ['site-serie-saisons', 'Saisons et épisodes d\'une série']],
+            ],
+            'm-notes' => [
+                'title' => 'Noter un film', 'icon' => 'star', 'perm' => null,
+                'lead'  => 'Donner votre avis en étoiles sur les films sortis.',
+                'intro' => 'Une fois un film sorti, chaque membre peut lui donner une note de 1 à 5 étoiles. La moyenne et le nombre d\'avis s\'affichent sur sa fiche et sur son affiche dans les catalogues.',
+                'steps' => [
+                    'Ouvrez la fiche d\'un film **sorti** et rendez-vous dans la rubrique **Note du public** (colonne de droite).',
+                    'Connecté, survolez les étoiles puis cliquez sur celle de votre choix : votre note est enregistrée aussitôt et la moyenne se met à jour.',
+                    'Pour changer d\'avis, cliquez sur une autre étoile ; **Retirer ma note** l\'annule.',
+                    'Sans compte, la moyenne reste visible ; un lien vous invite à vous connecter pour noter.',
+                ],
+                'shots' => [['site-film-note', 'La note du public sur la fiche d\'un film']],
+                'tips'  => ['Les films en préparation, en tournage ou en post-production ne peuvent pas encore être notés : la fiche indique la date à partir de laquelle les notes seront ouvertes.', 'Une seule note par membre et par film.'],
             ],
             'm-acteurs' => [
                 'title' => 'Les acteurs', 'icon' => 'star', 'perm' => null,
@@ -427,22 +452,22 @@ final class Guide
                 'steps' => [
                     'Cliquez sur **Espace pro** en haut à droite.',
                     'Saisissez votre **adresse e-mail** et votre **mot de passe**, puis **Se connecter** : vous revenez sur le site, connecté.',
-                    'Le bouton **Espace pro** vous mène désormais à **Mon compte**.',
-                    'Pour vous déconnecter, cliquez sur **Se déconnecter** en haut de votre compte.',
+                    'Une fois connecté, vos initiales apparaissent en haut à droite : cliquez dessus pour ouvrir le menu de votre compte, puis **Mon espace**.',
+                    'Pour vous déconnecter, ouvrez le même menu et cliquez sur **Se déconnecter**.',
                 ],
                 'shots' => [['login', 'Écran de connexion']],
-                'tips'  => ['Après 5 essais infructueux, la connexion est suspendue 15 minutes par sécurité.'],
+                'tips'  => ['Après 5 essais infructueux, la connexion est suspendue 15 minutes par sécurité.', 'Sans activité pendant 30 minutes, vous êtes déconnecté ; une fenêtre vous prévient une minute avant et vous propose de rester connecté.'],
             ],
             'm-compte' => [
-                'title' => 'Mon compte', 'icon' => 'user', 'perm' => null,
+                'title' => 'Mon espace', 'icon' => 'user', 'perm' => null,
                 'lead'  => 'L\'aperçu de votre espace personnel.',
-                'intro' => 'Mon compte rassemble tout ce qui vous concerne, réparti en onglets : Aperçu, Films favoris, Acteurs favoris, Mon profil, Sécurité et Guide.',
+                'intro' => 'Mon espace rassemble tout ce qui vous concerne, réparti en onglets : Accueil, Mes films, Mes acteurs, Mes informations, Mot de passe et Aide.',
                 'steps' => [
-                    '**Aperçu** : vos compteurs de favoris et vos derniers films et acteurs enregistrés.',
-                    'Cliquez sur un compteur pour ouvrir la liste correspondante.',
-                    'L\'onglet **Guide** contient ce manuel, téléchargeable en Word et en PDF.',
+                    '**Accueil** : un mot de bienvenue, vos compteurs de favoris, vos derniers films et acteurs enregistrés et des **suggestions** de films à découvrir.',
+                    'Cliquez sur un compteur pour ouvrir la liste correspondante (**Mes films**, **Mes acteurs**).',
+                    'L\'onglet **Aide** contient ce manuel, téléchargeable en Word et en PDF.',
                 ],
-                'shots' => [['compte', 'Mon compte — aperçu']],
+                'shots' => [['compte', 'Mon espace — accueil']],
             ],
             'm-favoris' => [
                 'title' => 'Vos favoris', 'icon' => 'heart', 'perm' => null,
@@ -450,7 +475,7 @@ final class Guide
                 'intro' => 'Gardez sous la main les films et les acteurs qui vous intéressent.',
                 'steps' => [
                     'Sur la fiche d\'un film ou d\'un acteur, cliquez sur **Ajouter aux favoris** : le cœur se remplit.',
-                    'Retrouvez-les dans **Mon compte** → **Films favoris** ou **Acteurs favoris**.',
+                    'Retrouvez-les dans **Mon espace** → **Mes films** ou **Mes acteurs**.',
                     'Pour retirer un favori, cliquez de nouveau sur le cœur, sur la fiche ou dans votre liste.',
                 ],
                 'shots' => [['site-film-membre', 'Le bouton « Ajouter aux favoris »'], ['compte-favoris', 'Vos films favoris']],
@@ -460,8 +485,8 @@ final class Guide
                 'lead'  => 'Mettre à jour vos informations et protéger votre compte.',
                 'intro' => 'Tenez vos informations à jour et choisissez un mot de passe solide.',
                 'steps' => [
-                    '**Mon compte** → **Mon profil** : modifiez votre nom, votre e-mail, votre téléphone et votre photo, puis **Enregistrer**.',
-                    '**Mon compte** → **Sécurité** : saisissez votre mot de passe actuel, puis le nouveau deux fois, et cliquez sur **Mettre à jour**.',
+                    '**Mon espace** → **Mes informations** : modifiez votre nom, votre e-mail, votre téléphone et votre photo, puis **Enregistrer**.',
+                    '**Mon espace** → **Mot de passe** : saisissez votre mot de passe actuel, puis le nouveau deux fois, et cliquez sur **Mettre à jour**.',
                 ],
                 'shots' => [['compte-profil', 'Modifier son profil']],
                 'tips'  => ['Un mot de passe valide compte au moins **8 caractères**, avec une **majuscule**, une **minuscule** et un **chiffre**. N\'utilisez pas le même mot de passe que sur d\'autres sites.'],
@@ -472,10 +497,10 @@ final class Guide
                 'intro' => 'Le site s\'adapte à vous.',
                 'steps' => [
                     '**Langue** : le bouton du globe, en haut, traduit automatiquement le site en anglais, espagnol, portugais, allemand, italien, arabe ou chinois. « Français » rétablit le texte d\'origine.',
-                    '**Actualités** : la cloche signale les nouveautés des tournages (nouveau film, début de tournage, sortie) depuis votre dernière visite.',
+                    '**Actualités** : la cloche signale les nouveautés des tournages (nouveau film, début de tournage, sortie). Une actualité consultée — en cliquant dessus ou en ouvrant la fiche concernée — **disparaît de votre liste**, que vous soyez connecté ou non ; **Tout lu** vide la liste d\'un coup. Connecté, ce suivi vous accompagne sur tous vos appareils.',
                     '**Application** : sur téléphone, utilisez « Ajouter à l\'écran d\'accueil » dans le menu de votre navigateur pour ouvrir Cinégest comme une application. Sans connexion internet, une page vous en informe.',
                 ],
-                'shots' => [['site-about', 'La page À propos']],
+                'shots' => [['site-news', 'Les actualités'], ['site-about', 'La page À propos']],
             ],
             'm-faq' => [
                 'title' => 'Questions fréquentes', 'icon' => 'info', 'perm' => null,
@@ -484,7 +509,9 @@ final class Guide
                 'faq' => [
                     'Comment obtenir un compte ?' => 'Les comptes membres sont créés par l\'équipe Cinégest. Contactez-la pour en obtenir un.',
                     'J\'ai oublié mon mot de passe.' => 'Contactez l\'équipe Cinégest, qui vous attribuera un mot de passe provisoire à changer dès votre connexion.',
-                    'Pourquoi le bouton s\'appelle-t-il « Espace pro » ?' => 'C\'est la porte d\'entrée commune de tous les comptes. Selon vos identifiants, vous êtes dirigé vers votre compte membre ou, pour l\'équipe de production, vers l\'espace de gestion.',
+                    'Où se connecter ?' => 'Le bouton de connexion, en haut à droite, est la porte d\'entrée commune de tous les comptes. Selon vos identifiants, vous êtes dirigé vers votre espace membre ou, pour l\'équipe de production, vers l\'espace de gestion.',
+                    'Je ne peux pas noter un film.' => 'Seuls les films sortis peuvent être notés, et il faut être connecté. Pour un film à venir, la fiche indique la date d\'ouverture des notes.',
+                    'Une actualité a disparu de la cloche.' => 'C\'est normal : une actualité que vous avez déjà consultée n\'est plus affichée.',
                     'Un film n\'apparaît pas sur le site.' => 'Seuls les films publiés par l\'équipe sont visibles. Il sera affiché dès sa publication.',
                     'La bande-annonce ne se lance pas.' => 'Elle est hébergée sur YouTube ou Vimeo : vérifiez votre connexion et que ces sites ne sont pas bloqués sur votre réseau.',
                     'La traduction ne s\'applique pas.' => 'Rechargez la page après avoir choisi la langue et vérifiez que votre navigateur ne bloque pas les traductions.',

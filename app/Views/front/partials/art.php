@@ -10,12 +10,16 @@
  * @var ?string $visual  adresse d'un visuel automatique (lieux), chargé en arrière-plan
  */
 $hasImage = !empty($image);
+$isPoster = $hasImage && str_contains((string) $image, '/affiches/');
+if ($isPoster) {
+    $title = null;
+}
 $visualAttr = !$hasImage && !empty($visual) ? ' data-visual="' . e($visual) . '"' : '';
 ?>
-<div class="art<?= $hasImage ? ' has-img' : '' ?> <?= e($class ?? '') ?>" style="--h:<?= tone($seed) ?>"<?= $visualAttr ?>>
+<div class="art<?= $hasImage ? ' has-img' : '' ?><?= $isPoster ? ' is-poster' : '' ?> <?= e($class ?? '') ?>" style="--h:<?= tone($seed) ?>"<?= $visualAttr ?>>
     <?php if ($hasImage): ?>
         <img src="<?= e(url($image)) ?>" alt="" loading="lazy" decoding="async">
-        <span class="art-tint" aria-hidden="true"></span>
+        <?php if (!$isPoster): ?><span class="art-tint" aria-hidden="true"></span><?php endif ?>
     <?php endif ?>
     <?php if (!empty($title)): ?>
         <div class="art-in">

@@ -16,6 +16,7 @@ $adresse = trim(($lieu['adresse'] ? $lieu['adresse'] . ', ' : '') . $lieu['ville
         <div class="hero-beam"></div>
         <div class="hero-mark" aria-hidden="true"><?= e($lieu['ville']) ?></div>
         <div class="hero-shade"></div>
+        <?php if (!empty($lieu['image_credit'])): ?><p class="hero-credit"><?= e($lieu['image_credit']) ?></p><?php endif ?>
         <div class="hero-content">
             <div class="hero-kicker"><span class="chip-glass chip-red">Lieu de tournage</span><span class="chip-glass"><?= e(Lists::label(Lists::TYPE_LIEUX, $lieu['type_lieu'])) ?></span></div>
             <h1 class="hero-title<?= mb_strlen($lieu['nom_lieu']) > 30 ? ' is-xlong' : (mb_strlen($lieu['nom_lieu']) > 18 ? ' is-long' : '') ?>"><?= e($lieu['nom_lieu']) ?></h1>

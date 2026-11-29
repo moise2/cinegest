@@ -23,6 +23,20 @@ final class Lists
         'annule'          => ['label' => 'Annulé', 'color' => 'danger'],
     ];
 
+    /** Type de production : un film, une série (saisons et épisodes) ou un documentaire. */
+    public const TYPE_PRODUCTIONS = [
+        'film'         => ['label' => 'Film', 'color' => 'primary'],
+        'serie'        => ['label' => 'Série', 'color' => 'warning'],
+        'documentaire' => ['label' => 'Documentaire', 'color' => 'info'],
+    ];
+
+    public const EPISODE_STATUTS = [
+        'en_ecriture'     => ['label' => 'En écriture', 'color' => 'secondary'],
+        'en_tournage'     => ['label' => 'En tournage', 'color' => 'warning'],
+        'post_production' => ['label' => 'Post-production', 'color' => 'info'],
+        'diffuse'         => ['label' => 'Diffusé', 'color' => 'success'],
+    ];
+
     public const TYPE_ROLES = [
         'principal'  => ['label' => 'Rôle principal', 'color' => 'primary'],
         'secondaire' => ['label' => 'Second rôle', 'color' => 'info'],

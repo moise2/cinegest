@@ -745,3 +745,29 @@ textarea.form-control { min-height: 6rem; resize: vertical; line-height: 1.6; }
 .hist-meta { display: flex; flex-wrap: wrap; gap: .4rem 1rem; font-size: .72rem; color: var(--muted); }
 .hist-meta span { display: inline-flex; align-items: center; gap: .3rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hist-meta .icon { width: .8rem; height: .8rem; flex-shrink: 0; }
+
+/* ==========================================================================
+   Notifications harmonisées (cloche, page, messages) : angles droits, sans bordure colorée
+   ========================================================================== */
+.notif-menu { border-radius: 0; border: 0; box-shadow: 0 24px 48px -16px rgba(16, 21, 34, .28), 0 0 0 1px rgba(16, 21, 34, .06); }
+.notif-head { padding: 1rem 1.1rem .9rem; }
+.notif-item { padding: .85rem 1.1rem; border-radius: 0; }
+.notif-item.unread { background: transparent; }
+.notif-item.unread::after { right: 1.1rem; top: 1.15rem; width: 6px; height: 6px; border-radius: 0; background: var(--danger, #e5484d); }
+.notif-item.unread .notif-text strong { font-weight: 700; }
+.notif-item .avatar, .notif-item .avatar-icon, .notif-filter .avatar { border-radius: 0 !important; }
+.notif-count { border-radius: 0; }
+.notif-menu .dropdown-footer, .notif-menu > a:last-child { border-radius: 0; }
+
+.toast { border-radius: 0; border: 0; box-shadow: 0 24px 48px -16px rgba(16, 21, 34, .28), 0 0 0 1px rgba(16, 21, 34, .06); }
+.toast .avatar-icon { border-radius: 0; }
+.toast button { border-radius: 0; }
+
+.notif-page .notif-item, .notif-page .avatar { border-radius: 0; }
+.notif-filter { border-radius: 0; }
+.notif-menu .notif-foot { display: flex; align-items: center; justify-content: space-between; padding: .8rem 1.1rem; border-top: 1px solid var(--border); border-radius: 0; background: none; text-align: left; font-weight: 500; color: var(--text); }
+.notif-menu .notif-foot:hover { background: var(--card-2); color: var(--text); }
+.notif-menu .notif-foot .icon { width: 1rem; height: 1rem; color: var(--muted); }
+.notif-head .btn { height: auto; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none !important; box-shadow: none; font-size: .78rem; font-weight: 500; color: var(--text-soft); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-2); }
+.notif-head .btn:hover { color: var(--text); text-decoration-color: currentColor; }
+.notif-head .btn .icon { display: none; }
