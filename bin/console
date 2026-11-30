@@ -9,6 +9,7 @@
  *   php bin/console migrate               Applique les nouvelles migrations
  *   php bin/console migrate:fresh [--seed] [--no-demo]   Supprime tout et recrée le schéma
  *   php bin/console db:seed [--no-demo]   Insère rôles, permissions, comptes (+ démo)
+ *   php bin/console guide:manuel [dossier]     Génère le manuel utilisateur complet (PDF + Word)
  *   php bin/console db:export-sql [--no-demo]   Génère database/cinegest.sql (import phpMyAdmin)
  *   php bin/console permissions:sync      Resynchronise le catalogue des permissions
  *   php bin/console roles:reset           Réapplique les permissions par défaut des rôles standards
@@ -118,6 +119,15 @@ try {
 
         case 'db:seed':
             $seed(!$has('--no-demo'));
+            break;
+
+        case 'guide:manuel':
+            // Manuel utilisateur complet (PDF et Word) remis au client : php bin/console guide:manuel [dossier]
+            $dir = rtrim($flags[0] ?? BASE_PATH, '/\\');
+            $doc = \App\Support\Export\GuideDocument::make('complet', \App\Support\Guide::complete(), [], true, 'Toute l\'équipe', '');
+            file_put_contents($dir . '/manuel_utilisateur.pdf', (new \App\Support\Export\PdfWriter($doc))->render());
+            file_put_contents($dir . '/manuel_utilisateur.docx', (new \App\Support\Export\DocxWriter($doc))->render());
+            $out($green('OK  ' . $dir . '/manuel_utilisateur.pdf et .docx (' . count($doc->sections) . ' chapitres, ' . $doc->shotCount() . ' captures)'));
             break;
 
         case 'db:export-sql':

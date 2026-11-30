@@ -1,35 +1,29 @@
--- ==========================================================
---  CinéGest — base de données complète (structure + données)
---  Généré le 26/11/2026 à 12:58 par « php bin/console db:export-sql »
---  Import : phpMyAdmin > onglet « Importer » > choisir ce fichier > « Importer ».
---  La base « cinegest » est créée automatiquement (ré-import = remise à zéro).
--- ==========================================================
+-- ==============================================================
+--  CinéGest — Gestion de production cinématographique
+--  Base de données complète : tables, clés, relations et données
+--  de démonstration. Généré le 29/11/2026 à 22:20.
+--
+--  MySQL Workbench : File > Open SQL Script > database.sql,
+--  puis l'éclair « Execute » (Ctrl+Maj+Entrée).
+--  phpMyAdmin : onglet « Importer » > database.sql > « Importer ».
+--  La base « cinegest » est créée automatiquement ; une nouvelle
+--  exécution remet la base à zéro.
+-- ==============================================================
 
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
-CREATE DATABASE IF NOT EXISTS `cinegest` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+SET SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';
+SET time_zone = '+00:00';
+
+DROP DATABASE IF EXISTS `cinegest`;
+CREATE DATABASE `cinegest` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE `cinegest`;
 
-DROP TABLE IF EXISTS `notifications`;
-DROP TABLE IF EXISTS `activity_logs`;
-DROP TABLE IF EXISTS `login_attempts`;
-DROP TABLE IF EXISTS `contrats`;
-DROP TABLE IF EXISTS `travailler_sur`;
-DROP TABLE IF EXISTS `techniciens`;
-DROP TABLE IF EXISTS `equipes_techniques`;
-DROP TABLE IF EXISTS `apparaitre`;
-DROP TABLE IF EXISTS `jouer`;
-DROP TABLE IF EXISTS `acteurs`;
-DROP TABLE IF EXISTS `scenes`;
-DROP TABLE IF EXISTS `lieux_tournage`;
-DROP TABLE IF EXISTS `films`;
-DROP TABLE IF EXISTS `user_role`;
-DROP TABLE IF EXISTS `role_permission`;
-DROP TABLE IF EXISTS `permissions`;
-DROP TABLE IF EXISTS `roles`;
-DROP TABLE IF EXISTS `users`;
-DROP TABLE IF EXISTS `migrations`;
+-- --------------------------------------------------------------
+--  1. Structure : tables, clés primaires et étrangères
+-- --------------------------------------------------------------
 
+-- 2026_01_01_000001_create_security_tables.sql
 CREATE TABLE IF NOT EXISTS users (
     id                         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     name                       VARCHAR(120)  NOT NULL,
@@ -112,6 +106,7 @@ CREATE TABLE IF NOT EXISTS login_attempts (
     KEY idx_attempts_ip (ip, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 2026_01_01_000002_create_cinema_tables.sql
 CREATE TABLE IF NOT EXISTS films (
     id                   INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     titre                VARCHAR(190)  NOT NULL,
@@ -245,11 +240,12 @@ CREATE TABLE IF NOT EXISTS contrats (
     UNIQUE KEY uq_contrats_reference (reference),
     KEY idx_contrats_statut (statut),
     CONSTRAINT fk_contrats_film FOREIGN KEY (film_id) REFERENCES films (id) ON DELETE RESTRICT,
-    CONSTRAINT fk_contrats_acteur FOREIGN KEY (acteur_id) REFERENCES acteurs (id) ON DELETE RESTRICT,
-    CONSTRAINT fk_contrats_technicien FOREIGN KEY (technicien_id) REFERENCES techniciens (id) ON DELETE RESTRICT,
+    CONSTRAINT fk_contrats_acteur FOREIGN KEY (acteur_id) REFERENCES acteurs (id),
+    CONSTRAINT fk_contrats_technicien FOREIGN KEY (technicien_id) REFERENCES techniciens (id),
     CONSTRAINT chk_contrats_signataire CHECK ((acteur_id IS NULL) <> (technicien_id IS NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 2026_01_02_000003_create_notifications_table.sql
 CREATE TABLE IF NOT EXISTS notifications (
     id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     user_id     INT UNSIGNED  NOT NULL,
@@ -267,6 +263,7 @@ CREATE TABLE IF NOT EXISTS notifications (
     CONSTRAINT fk_notif_actor FOREIGN KEY (actor_id) REFERENCES users (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 2026_01_03_000004_create_favoris_table.sql
 CREATE TABLE IF NOT EXISTS favoris (
     id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     user_id     INT UNSIGNED NOT NULL,
@@ -278,792 +275,1355 @@ CREATE TABLE IF NOT EXISTS favoris (
     CONSTRAINT fk_favoris_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 2026_01_04_000005_add_film_details.sql
+ALTER TABLE films ADD COLUMN themes VARCHAR(255) NULL AFTER synopsis;
+
+ALTER TABLE jouer ADD COLUMN description_personnage TEXT NULL AFTER type_role;
+
+-- 2026_01_05_000006_create_series_tables.sql
+ALTER TABLE films ADD COLUMN type_production VARCHAR(20) NOT NULL DEFAULT 'film' AFTER genre;
+
+UPDATE films SET type_production = 'documentaire' WHERE genre = 'Documentaire';
+
+CREATE TABLE IF NOT EXISTS saisons (
+    id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    film_id     INT UNSIGNED NOT NULL,
+    numero      SMALLINT UNSIGNED NOT NULL,
+    titre       VARCHAR(190) NULL,
+    synopsis    TEXT NULL,
+    annee       SMALLINT UNSIGNED NULL,
+    created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at  DATETIME NULL,
+    UNIQUE KEY uq_saison (film_id, numero),
+    CONSTRAINT fk_saisons_film FOREIGN KEY (film_id) REFERENCES films (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS episodes (
+    id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    saison_id       INT UNSIGNED NOT NULL,
+    numero          SMALLINT UNSIGNED NOT NULL,
+    titre           VARCHAR(190) NOT NULL,
+    resume          TEXT NULL,
+    duree           SMALLINT UNSIGNED NULL COMMENT 'minutes',
+    date_diffusion  DATE NULL,
+    realisateur     VARCHAR(150) NULL,
+    statut          VARCHAR(20) NOT NULL DEFAULT 'en_ecriture',
+    created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      DATETIME NULL,
+    UNIQUE KEY uq_episode (saison_id, numero),
+    CONSTRAINT fk_episodes_saison FOREIGN KEY (saison_id) REFERENCES saisons (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS episode_acteur (
+    episode_id  INT UNSIGNED NOT NULL,
+    acteur_id   INT UNSIGNED NOT NULL,
+    PRIMARY KEY (episode_id, acteur_id),
+    CONSTRAINT fk_epac_episode FOREIGN KEY (episode_id) REFERENCES episodes (id) ON DELETE CASCADE,
+    CONSTRAINT fk_epac_acteur FOREIGN KEY (acteur_id) REFERENCES acteurs (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 2026_01_06_000007_create_news_seen_table.sql
+CREATE TABLE IF NOT EXISTS news_seen (
+    user_id   INT UNSIGNED NOT NULL,
+    item_key  VARCHAR(40)  NOT NULL,
+    seen_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, item_key),
+    CONSTRAINT fk_news_seen_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 2026_01_07_000008_create_notes_table.sql
+CREATE TABLE IF NOT EXISTS notes (
+    user_id     INT UNSIGNED     NOT NULL,
+    film_id     INT UNSIGNED     NOT NULL,
+    note        TINYINT UNSIGNED NOT NULL,
+    created_at  DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at  DATETIME         NULL,
+    PRIMARY KEY (user_id, film_id),
+    KEY idx_notes_film (film_id),
+    CONSTRAINT fk_notes_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+    CONSTRAINT fk_notes_film FOREIGN KEY (film_id) REFERENCES films (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 2026_01_08_000009_add_image_credits.sql
+ALTER TABLE films ADD COLUMN affiche_credit VARCHAR(255) NULL AFTER affiche;
+
+ALTER TABLE films ADD COLUMN accroche VARCHAR(190) NULL AFTER themes;
+
+ALTER TABLE lieux_tournage ADD COLUMN image_credit VARCHAR(255) NULL AFTER image;
+
 CREATE TABLE IF NOT EXISTS migrations (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, migration VARCHAR(190) NOT NULL UNIQUE, batch INT NOT NULL, ran_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 INSERT INTO migrations (migration, batch) VALUES ('2026_01_01_000001_create_security_tables', 1);
 INSERT INTO migrations (migration, batch) VALUES ('2026_01_01_000002_create_cinema_tables', 1);
 INSERT INTO migrations (migration, batch) VALUES ('2026_01_02_000003_create_notifications_table', 1);
 INSERT INTO migrations (migration, batch) VALUES ('2026_01_03_000004_create_favoris_table', 1);
+INSERT INTO migrations (migration, batch) VALUES ('2026_01_04_000005_add_film_details', 1);
+INSERT INTO migrations (migration, batch) VALUES ('2026_01_05_000006_create_series_tables', 1);
+INSERT INTO migrations (migration, batch) VALUES ('2026_01_06_000007_create_news_seen_table', 1);
+INSERT INTO migrations (migration, batch) VALUES ('2026_01_07_000008_create_notes_table', 1);
+INSERT INTO migrations (migration, batch) VALUES ('2026_01_08_000009_add_image_credits', 1);
 
--- Données : rôles, permissions, comptes et démonstration
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (1, 'Consulter — Tableau de bord', 'dashboard.view', 'dashboard', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (2, 'Consulter — Films', 'films.view', 'films', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (3, 'Créer — Films', 'films.create', 'films', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (4, 'Modifier — Films', 'films.edit', 'films', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (5, 'Supprimer — Films', 'films.delete', 'films', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (6, 'Consulter — Scènes', 'scenes.view', 'scenes', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (7, 'Créer — Scènes', 'scenes.create', 'scenes', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (8, 'Modifier — Scènes', 'scenes.edit', 'scenes', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (9, 'Supprimer — Scènes', 'scenes.delete', 'scenes', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (10, 'Consulter — Acteurs', 'acteurs.view', 'acteurs', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (11, 'Créer — Acteurs', 'acteurs.create', 'acteurs', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (12, 'Modifier — Acteurs', 'acteurs.edit', 'acteurs', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (13, 'Supprimer — Acteurs', 'acteurs.delete', 'acteurs', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (14, 'Consulter — Lieux de tournage', 'lieux.view', 'lieux', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (15, 'Créer — Lieux de tournage', 'lieux.create', 'lieux', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (16, 'Modifier — Lieux de tournage', 'lieux.edit', 'lieux', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (17, 'Supprimer — Lieux de tournage', 'lieux.delete', 'lieux', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (18, 'Consulter — Équipes techniques', 'equipes.view', 'equipes', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (19, 'Créer — Équipes techniques', 'equipes.create', 'equipes', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (20, 'Modifier — Équipes techniques', 'equipes.edit', 'equipes', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (21, 'Supprimer — Équipes techniques', 'equipes.delete', 'equipes', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (22, 'Consulter — Techniciens', 'techniciens.view', 'techniciens', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (23, 'Créer — Techniciens', 'techniciens.create', 'techniciens', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (24, 'Modifier — Techniciens', 'techniciens.edit', 'techniciens', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (25, 'Supprimer — Techniciens', 'techniciens.delete', 'techniciens', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (26, 'Consulter — Contrats', 'contrats.view', 'contrats', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (27, 'Créer — Contrats', 'contrats.create', 'contrats', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (28, 'Modifier — Contrats', 'contrats.edit', 'contrats', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (29, 'Supprimer — Contrats', 'contrats.delete', 'contrats', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (30, 'Consulter — Utilisateurs', 'users.view', 'users', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (31, 'Créer — Utilisateurs', 'users.create', 'users', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (32, 'Modifier — Utilisateurs', 'users.edit', 'users', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (33, 'Supprimer — Utilisateurs', 'users.delete', 'users', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (34, 'Consulter — Rôles & permissions', 'roles.view', 'roles', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (35, 'Créer — Rôles & permissions', 'roles.create', 'roles', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (36, 'Modifier — Rôles & permissions', 'roles.edit', 'roles', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (37, 'Supprimer — Rôles & permissions', 'roles.delete', 'roles', '2026-11-26 12:58:42');
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES (38, 'Consulter — Journal d\'activité', 'logs.view', 'logs', '2026-11-26 12:58:42');
-INSERT INTO `roles` (`id`, `name`, `slug`, `description`, `color`, `is_system`, `created_at`, `updated_at`) VALUES (1, 'Super administrateur', 'super-admin', 'Accès total à la plateforme, y compris la sécurité et l\'historique des utilisateurs.', 'danger', 1, '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `roles` (`id`, `name`, `slug`, `description`, `color`, `is_system`, `created_at`, `updated_at`) VALUES (2, 'Administrateur', 'administrateur', 'Gère les contenus et les comptes utilisateurs (sans les rôles ni l\'historique).', 'primary', 1, '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 1);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 2);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 3);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 4);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 5);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 6);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 7);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 8);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 9);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 10);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 11);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 12);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 13);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 14);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 15);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 16);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 17);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 18);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 19);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 20);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 21);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 22);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 23);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 24);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 25);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 26);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 27);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 28);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 29);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 30);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 31);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (2, 32);
-INSERT INTO `roles` (`id`, `name`, `slug`, `description`, `color`, `is_system`, `created_at`, `updated_at`) VALUES (3, 'Producteur', 'producteur', 'Pilote les films, les scènes, le casting et les contrats (sans suppression).', 'secondary', 0, '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (3, 1);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (3, 2);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (3, 6);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (3, 10);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (3, 14);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (3, 18);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (3, 22);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (3, 26);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (3, 3);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (3, 4);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (3, 7);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (3, 8);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (3, 11);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (3, 12);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (3, 27);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (3, 28);
-INSERT INTO `roles` (`id`, `name`, `slug`, `description`, `color`, `is_system`, `created_at`, `updated_at`) VALUES (4, 'Régisseur', 'regisseur', 'Organise les tournages : scènes et lieux (sans suppression).', 'warning', 0, '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (4, 1);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (4, 2);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (4, 6);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (4, 10);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (4, 14);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (4, 18);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (4, 22);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (4, 7);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (4, 8);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (4, 15);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (4, 16);
-INSERT INTO `roles` (`id`, `name`, `slug`, `description`, `color`, `is_system`, `created_at`, `updated_at`) VALUES (5, 'Chargé RH & casting', 'rh-casting', 'Gère acteurs, techniciens, équipes et contrats (sans suppression).', 'success', 0, '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (5, 1);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (5, 2);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (5, 10);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (5, 18);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (5, 22);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (5, 26);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (5, 11);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (5, 12);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (5, 19);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (5, 20);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (5, 23);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (5, 24);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (5, 27);
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES (5, 28);
-INSERT INTO `roles` (`id`, `name`, `slug`, `description`, `color`, `is_system`, `created_at`, `updated_at`) VALUES (6, 'Lecteur', 'lecteur', 'Membre du site public : profil et favoris (pas d\'accès au back-office).', 'info', 0, '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `users` (`id`, `name`, `email`, `password`, `is_active`, `created_at`, `updated_at`) VALUES (1, 'Administrateur CinéGest', 'admin@cinegest.local', '$2y$10$QLKthi3o14oUsnUUZhCF2O/bB7IXUKAHJMDgPtpu4Ajh./S4iuNMu', 1, '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `user_role` (`user_id`, `role_id`) VALUES (1, 1);
-INSERT INTO `users` (`id`, `name`, `email`, `password`, `is_active`, `created_at`, `updated_at`) VALUES (2, 'Awa Koné', 'producteur@cinegest.local', '$2y$10$obZ/NOC/D7Pd9APnV4.9rug5wwCIaY0qKhtZ/Dq69EiT9tz.iV/qa', 1, '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `user_role` (`user_id`, `role_id`) VALUES (2, 3);
-INSERT INTO `users` (`id`, `name`, `email`, `password`, `is_active`, `created_at`, `updated_at`) VALUES (3, 'Yao Kouassi', 'regisseur@cinegest.local', '$2y$10$YB22XxEP7GUaNyO06vgskOGasL55gPUHYDZWyydQKUFuOlsEHvvN.', 1, '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `user_role` (`user_id`, `role_id`) VALUES (3, 4);
-INSERT INTO `users` (`id`, `name`, `email`, `password`, `is_active`, `created_at`, `updated_at`) VALUES (4, 'Mariam Traoré', 'rh@cinegest.local', '$2y$10$px5M.vGXIj.I14k5XYji.OJhbKQAm4bEA7D1.0s8LjqYgfJvHIMqK', 1, '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `user_role` (`user_id`, `role_id`) VALUES (4, 5);
-INSERT INTO `users` (`id`, `name`, `email`, `password`, `is_active`, `created_at`, `updated_at`) VALUES (5, 'Jean-Marc Lago', 'lecteur@cinegest.local', '$2y$10$tGliSsWTjFxfsZa4zW0w1.Lr8PJvkFLSTi9bfU5geo3m5HD77YYyi', 1, '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `user_role` (`user_id`, `role_id`) VALUES (5, 6);
-INSERT INTO `lieux_tournage` (`id`, `nom_lieu`, `adresse`, `ville`, `pays`, `type_lieu`, `description`, `created_at`, `updated_at`) VALUES (1, 'Tours du Plateau', 'Boulevard de la République', 'Abidjan', 'Côte d\'Ivoire', 'urbain', 'Quartier des affaires aux façades de verre, idéal pour les plans aériens et les scènes de bureau.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `lieux_tournage` (`id`, `nom_lieu`, `adresse`, `ville`, `pays`, `type_lieu`, `description`, `created_at`, `updated_at`) VALUES (2, 'Pont Henri-Konan-Bédié', 'Lagune Ébrié', 'Abidjan', 'Côte d\'Ivoire', 'monument', 'Pont à haubans emblématique : poursuites et plans de coucher de soleil sur la lagune.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `lieux_tournage` (`id`, `nom_lieu`, `adresse`, `ville`, `pays`, `type_lieu`, `description`, `created_at`, `updated_at`) VALUES (3, 'Quartier France', 'Rue du Commerce', 'Grand-Bassam', 'Côte d\'Ivoire', 'monument', 'Architecture coloniale classée au patrimoine mondial, ambiance d\'époque garantie.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `lieux_tournage` (`id`, `nom_lieu`, `adresse`, `ville`, `pays`, `type_lieu`, `description`, `created_at`, `updated_at`) VALUES (4, 'Plage d\'Assinie', 'Route d\'Assinie-Mafia', 'Assinie', 'Côte d\'Ivoire', 'nature', 'Longue plage de sable fin entre lagune et océan, lumière dorée en fin de journée.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `lieux_tournage` (`id`, `nom_lieu`, `adresse`, `ville`, `pays`, `type_lieu`, `description`, `created_at`, `updated_at`) VALUES (5, 'Basilique Notre-Dame-de-la-Paix', 'Boulevard Houphouët-Boigny', 'Yamoussoukro', 'Côte d\'Ivoire', 'monument', 'Monumental édifice et esplanade, autorisations à prévoir trois mois à l\'avance.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `lieux_tournage` (`id`, `nom_lieu`, `adresse`, `ville`, `pays`, `type_lieu`, `description`, `created_at`, `updated_at`) VALUES (6, 'Cascades de Man', 'Route de Biankouma', 'Man', 'Côte d\'Ivoire', 'nature', 'Chutes d\'eau au cœur de la forêt tropicale de l\'Ouest montagneux.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `lieux_tournage` (`id`, `nom_lieu`, `adresse`, `ville`, `pays`, `type_lieu`, `description`, `created_at`, `updated_at`) VALUES (7, 'Studios Riviera', 'Riviera Palmeraie', 'Abidjan', 'Côte d\'Ivoire', 'studio', 'Deux plateaux insonorisés de 800 m², fond vert et loges.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `lieux_tournage` (`id`, `nom_lieu`, `adresse`, `ville`, `pays`, `type_lieu`, `description`, `created_at`, `updated_at`) VALUES (8, 'Marché de Treichville', 'Avenue 16', 'Abidjan', 'Côte d\'Ivoire', 'urbain', 'Marché vivant et coloré, tournage tôt le matin recommandé.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `lieux_tournage` (`id`, `nom_lieu`, `adresse`, `ville`, `pays`, `type_lieu`, `description`, `created_at`, `updated_at`) VALUES (9, 'Parc national du Banco', 'Autoroute du Nord', 'Abidjan', 'Côte d\'Ivoire', 'nature', 'Forêt primaire en pleine ville, sentiers et rivière.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `lieux_tournage` (`id`, `nom_lieu`, `adresse`, `ville`, `pays`, `type_lieu`, `description`, `created_at`, `updated_at`) VALUES (10, 'Île de Gorée', 'Embarcadère de Dakar', 'Dakar', 'Sénégal', 'exterieur', 'Ruelles ocre et maisons à balcons, accès par chaloupe.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `lieux_tournage` (`id`, `nom_lieu`, `adresse`, `ville`, `pays`, `type_lieu`, `description`, `created_at`, `updated_at`) VALUES (11, 'Villa Akwaba', 'Cocody Ambassades', 'Abidjan', 'Côte d\'Ivoire', 'interieur', 'Villa contemporaine avec piscine, décor de drame familial.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `lieux_tournage` (`id`, `nom_lieu`, `adresse`, `ville`, `pays`, `type_lieu`, `description`, `created_at`, `updated_at`) VALUES (12, 'Studio Lumière Saint-Denis', '12 rue des Studios', 'Saint-Denis', 'France', 'studio', 'Studio partenaire pour la post-synchronisation et les effets.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `created_at`, `updated_at`) VALUES (1, 'KOUAMÉ', 'Aya Grâce', '1992-04-12', 'Ivoirienne', 'Révélé·e par le théâtre avant de conquérir le grand écran, reconnu·e pour l\'intensité de son jeu.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `created_at`, `updated_at`) VALUES (2, 'DIALLO', 'Moussa', '1985-09-03', 'Sénégalaise', 'Formé·e à l\'INSAAC d\'Abidjan, alterne cinéma d\'auteur et séries à succès.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `created_at`, `updated_at`) VALUES (3, 'TOURÉ', 'Fatoumata', '1997-01-22', 'Malienne', 'Figure montante du cinéma ouest-africain, plusieurs fois primé·e au FESPACO.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `created_at`, `updated_at`) VALUES (4, 'BAMBA', 'Ibrahim Sékou', '1979-11-30', 'Ivoirienne', 'Passé·e par le stand-up, excelle dans les rôles comiques comme dramatiques.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `created_at`, `updated_at`) VALUES (5, 'N\'GUESSAN', 'Christelle', '1994-06-18', 'Ivoirienne', 'Révélé·e par le théâtre avant de conquérir le grand écran, reconnu·e pour l\'intensité de son jeu.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `created_at`, `updated_at`) VALUES (6, 'OUÉDRAOGO', 'Rasmané', '1988-02-07', 'Burkinabè', 'Formé·e à l\'INSAAC d\'Abidjan, alterne cinéma d\'auteur et séries à succès.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `created_at`, `updated_at`) VALUES (7, 'MBALLA', 'Serge', '1983-08-25', 'Camerounaise', 'Figure montante du cinéma ouest-africain, plusieurs fois primé·e au FESPACO.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `created_at`, `updated_at`) VALUES (8, 'LEROY', 'Camille', '1990-03-14', 'Française', 'Passé·e par le stand-up, excelle dans les rôles comiques comme dramatiques.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `created_at`, `updated_at`) VALUES (9, 'YAO', 'Konan Désiré', '1975-12-01', 'Ivoirienne', 'Révélé·e par le théâtre avant de conquérir le grand écran, reconnu·e pour l\'intensité de son jeu.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `created_at`, `updated_at`) VALUES (10, 'ADJOVI', 'Prisca', '1999-07-09', 'Béninoise', 'Formé·e à l\'INSAAC d\'Abidjan, alterne cinéma d\'auteur et séries à succès.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `created_at`, `updated_at`) VALUES (11, 'MENSAH', 'Kwame', '1986-05-27', 'Ghanéenne', 'Figure montante du cinéma ouest-africain, plusieurs fois primé·e au FESPACO.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `created_at`, `updated_at`) VALUES (12, 'COULIBALY', 'Aminata', '1993-10-16', 'Ivoirienne', 'Passé·e par le stand-up, excelle dans les rôles comiques comme dramatiques.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `created_at`, `updated_at`) VALUES (13, 'GBAGBO', 'Jean-Patrick', '1981-04-04', 'Ivoirienne', 'Révélé·e par le théâtre avant de conquérir le grand écran, reconnu·e pour l\'intensité de son jeu.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `created_at`, `updated_at`) VALUES (14, 'SOW', 'Ndèye Khady', '1996-09-21', 'Sénégalaise', 'Formé·e à l\'INSAAC d\'Abidjan, alterne cinéma d\'auteur et séries à succès.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `created_at`, `updated_at`) VALUES (15, 'KONÉ', 'Lassina', '1970-06-10', 'Ivoirienne', 'Figure montante du cinéma ouest-africain, plusieurs fois primé·e au FESPACO.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `created_at`, `updated_at`) VALUES (16, 'ESSIS', 'Marie-Laure', '1989-12-24', 'Ivoirienne', 'Passé·e par le stand-up, excelle dans les rôles comiques comme dramatiques.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `created_at`, `updated_at`) VALUES (17, 'DUPONT', 'Antoine', '1984-02-19', 'Française', 'Révélé·e par le théâtre avant de conquérir le grand écran, reconnu·e pour l\'intensité de son jeu.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `created_at`, `updated_at`) VALUES (18, 'TRAORÉ', 'Salif', '1991-08-08', 'Malienne', 'Formé·e à l\'INSAAC d\'Abidjan, alterne cinéma d\'auteur et séries à succès.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `created_at`, `updated_at`) VALUES (19, 'AKA', 'Bénédicte', '2001-03-02', 'Ivoirienne', 'Figure montante du cinéma ouest-africain, plusieurs fois primé·e au FESPACO.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `created_at`, `updated_at`) VALUES (20, 'NDIAYE', 'Ousmane', '1977-11-11', 'Sénégalaise', 'Passé·e par le stand-up, excelle dans les rôles comiques comme dramatiques.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `created_at`, `updated_at`) VALUES (21, 'KOFFI', 'Emmanuel', '1995-01-30', 'Ivoirienne', 'Révélé·e par le théâtre avant de conquérir le grand écran, reconnu·e pour l\'intensité de son jeu.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `created_at`, `updated_at`) VALUES (22, 'ATANGANA', 'Joëlle', '1987-07-15', 'Camerounaise', 'Formé·e à l\'INSAAC d\'Abidjan, alterne cinéma d\'auteur et séries à succès.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `created_at`, `updated_at`) VALUES (23, 'SANOGO', 'Abdoulaye', '1982-05-05', 'Burkinabè', 'Figure montante du cinéma ouest-africain, plusieurs fois primé·e au FESPACO.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `created_at`, `updated_at`) VALUES (24, 'DIABATÉ', 'Nafissatou', '1998-04-28', 'Ivoirienne', 'Passé·e par le stand-up, excelle dans les rôles comiques comme dramatiques.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `equipes_techniques` (`id`, `nom_equipe`, `departement`, `description`, `created_at`, `updated_at`) VALUES (1, 'Équipe Image A', 'Image', 'Équipe Image mobilisable sur plusieurs tournages simultanés.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES (1, 1, 'ASSI', 'Arnaud', 'Chef opérateur', '+225 07 25 64 78 76', 'arnaud.assi@crew.cinegest.local', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES (2, 1, 'MÉITÉ', 'Bintou', 'Cadreur', '+225 07 31 27 67 80', 'bintou.meite@crew.cinegest.local', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES (3, 1, 'BLÉ', 'Cédric', 'Assistant caméra', '+225 07 40 89 47 33', 'cedric.ble@crew.cinegest.local', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `equipes_techniques` (`id`, `nom_equipe`, `departement`, `description`, `created_at`, `updated_at`) VALUES (2, 'Équipe Son', 'Son', 'Équipe Son mobilisable sur plusieurs tournages simultanés.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES (4, 2, 'KACOU', 'Daniella', 'Ingénieur du son', '+225 07 94 74 22 58', 'daniella.kacou@crew.cinegest.local', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES (5, 2, 'ZADI', 'Éric', 'Perchiste', '+225 07 37 63 88 69', 'eric.zadi@crew.cinegest.local', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES (6, 2, 'EHUI', 'Florence', 'Mixeur', '+225 07 97 96 79 21', 'florence.ehui@crew.cinegest.local', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `equipes_techniques` (`id`, `nom_equipe`, `departement`, `description`, `created_at`, `updated_at`) VALUES (3, 'Équipe Lumière', 'Lumière', 'Équipe Lumière mobilisable sur plusieurs tournages simultanés.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES (7, 3, 'SERY', 'Gildas', 'Chef électricien', '+225 07 50 73 28 58', 'gildas.sery@crew.cinegest.local', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES (8, 3, 'BROU', 'Hortense', 'Électricien', '+225 07 49 60 23 74', 'hortense.brou@crew.cinegest.local', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES (9, 3, 'N\'DRI', 'Isaac', 'Machiniste éclairage', '+225 07 20 57 48 81', 'isaac.n-dri@crew.cinegest.local', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `equipes_techniques` (`id`, `nom_equipe`, `departement`, `description`, `created_at`, `updated_at`) VALUES (4, 'Atelier Décors', 'Décors', 'Équipe Décors mobilisable sur plusieurs tournages simultanés.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES (10, 4, 'DOGBO', 'Josiane', 'Chef décorateur', '+225 07 86 29 47 11', 'josiane.dogbo@crew.cinegest.local', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES (11, 4, 'LOBA', 'Kader', 'Accessoiriste', '+225 07 34 33 55 45', 'kader.loba@crew.cinegest.local', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES (12, 4, 'AHOUA', 'Laetitia', 'Constructeur', '+225 07 18 50 49 18', 'laetitia.ahoua@crew.cinegest.local', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `equipes_techniques` (`id`, `nom_equipe`, `departement`, `description`, `created_at`, `updated_at`) VALUES (5, 'Costumes & HMC', 'Costumes', 'Équipe Costumes mobilisable sur plusieurs tournages simultanés.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES (13, 5, 'GNAHORÉ', 'Martial', 'Chef costumière', '+225 07 93 86 67 93', 'martial.gnahore@crew.cinegest.local', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES (14, 5, 'TANOH', 'Nadège', 'Habilleuse', '+225 07 70 59 21 37', 'nadege.tanoh@crew.cinegest.local', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES (15, 5, 'DJÉ', 'Olivier', 'Maquilleuse', '+225 07 52 31 25 84', 'olivier.dje@crew.cinegest.local', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `equipes_techniques` (`id`, `nom_equipe`, `departement`, `description`, `created_at`, `updated_at`) VALUES (6, 'Post-production', 'Montage', 'Équipe Montage mobilisable sur plusieurs tournages simultanés.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES (16, 6, 'OKOU', 'Pélagie', 'Chef monteur', '+225 07 81 78 71 35', 'pelagie.okou@crew.cinegest.local', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES (17, 6, 'ASSI', 'Arnaud', 'Étalonneur', '+225 07 69 61 46 78', 'arnaud.assi@crew.cinegest.local', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES (18, 6, 'MÉITÉ', 'Bintou', 'Assistant monteur', '+225 07 99 77 98 48', 'bintou.meite@crew.cinegest.local', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `equipes_techniques` (`id`, `nom_equipe`, `departement`, `description`, `created_at`, `updated_at`) VALUES (7, 'Régie générale', 'Régie', 'Équipe Régie mobilisable sur plusieurs tournages simultanés.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES (19, 7, 'BLÉ', 'Cédric', 'Régisseur général', '+225 07 54 73 91 59', 'cedric.ble@crew.cinegest.local', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES (20, 7, 'KACOU', 'Daniella', 'Régisseur adjoint', '+225 07 75 82 91 26', 'daniella.kacou@crew.cinegest.local', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES (21, 7, 'ZADI', 'Éric', 'Chauffeur de production', '+225 07 49 88 19 50', 'eric.zadi@crew.cinegest.local', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `equipes_techniques` (`id`, `nom_equipe`, `departement`, `description`, `created_at`, `updated_at`) VALUES (8, 'Studio VFX', 'Effets spéciaux', 'Équipe Effets spéciaux mobilisable sur plusieurs tournages simultanés.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES (22, 8, 'EHUI', 'Florence', 'Superviseur VFX', '+225 07 44 95 38 66', 'florence.ehui@crew.cinegest.local', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES (23, 8, 'SERY', 'Gildas', 'Compositing', '+225 07 26 31 78 49', 'gildas.sery@crew.cinegest.local', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES (24, 8, 'BROU', 'Hortense', 'Artiste 3D', '+225 07 26 44 45 53', 'hortense.brou@crew.cinegest.local', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `films` (`id`, `titre`, `slug`, `genre`, `synopsis`, `duree`, `budget`, `date_debut_tournage`, `date_sortie`, `statut`, `affiche`, `bande_annonce_url`, `is_published`, `is_featured`, `created_at`, `updated_at`) VALUES (1, 'Les Lumières d\'Abidjan', 'les-lumieres-d-abidjan', 'Drame', 'Dans une Abidjan en pleine mutation, une jeune architecte revient au quartier de son enfance et se heurte aux promoteurs qui veulent le raser.', 118, 450000000, '2025-10-02', '2026-06-29', 'sorti', NULL, NULL, 1, 1, '2026-11-12 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (1, 1, 'Adjoua', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (1, 10, 'Koffi', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (1, 18, 'le Commissaire', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (1, 22, 'Mamie Akissi', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (1, 14, 'Le Chauffeur', 'secondaire');
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (3, 1);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (5, 1);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (1, 1);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (6, 1);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (7, 1);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (1, 1, 2, 1, 'Course-poursuite', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 12, '2025-10-02', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (1, 10);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (2, 1, 2, 2, 'Le départ', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 2, '2025-10-07', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (2, 1);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (2, 14);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (3, 1, 7, 3, 'Fête au quartier', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 9, '2025-10-06', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (3, 22);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (3, 18);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (3, 1);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (3, 14);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (4, 1, 2, 4, 'Le piège', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 9, '2025-10-14', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (4, 14);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (4, 1);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (5, 1, 2, 5, 'La traversée', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 5, '2025-10-22', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (5, 18);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (5, 22);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (5, 14);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (5, 1);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (6, 1, 7, 6, 'Le marché s\'éveille', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 6, '2025-10-27', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (6, 22);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (6, 14);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (6, 1);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (6, 10);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (7, 1, 2, 7, 'Révélation sous la pluie', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 5, '2025-10-26', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (7, 14);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (7, 22);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (7, 10);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (7, 1);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (8, 1, 7, 8, 'L\'interrogatoire', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 3, '2025-10-23', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (8, 22);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (8, 1);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (8, 14);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (8, 10);
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (1, 'CTR-2026-0001', 1, 1, NULL, 'cachet', '2026-01-26', '2026-03-10', 44, 2700000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (2, 'CTR-2026-0002', 1, 10, NULL, 'cachet', '2026-08-17', '2026-10-21', 66, 9800000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (3, 'CTR-2026-0003', 1, 18, NULL, 'cachet', '2026-07-29', '2026-09-24', 58, 4600000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (4, 'CTR-2026-0004', 1, NULL, 9, 'cdd_usage', '2026-03-18', '2026-05-19', 63, 3500000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (5, 'CTR-2026-0005', 1, NULL, 20, 'prestation', '2025-12-30', '2026-01-21', 23, 900000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (6, 'CTR-2026-0006', 1, NULL, 6, 'cdd_usage', '2026-06-20', '2026-09-04', 77, 1300000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `films` (`id`, `titre`, `slug`, `genre`, `synopsis`, `duree`, `budget`, `date_debut_tournage`, `date_sortie`, `statut`, `affiche`, `bande_annonce_url`, `is_published`, `is_featured`, `created_at`, `updated_at`) VALUES (2, 'Nuit Blanche à Treichville', 'nuit-blanche-a-treichville', 'Thriller', 'Un chauffeur de taxi de nuit devient le témoin malgré lui d\'un trafic qui remonte jusqu\'aux plus hautes sphères de la ville.', 104, 380000000, '2026-11-01', '2027-06-24', 'en_tournage', NULL, NULL, 1, 1, '2026-11-13 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (2, 13, 'Mamie Akissi', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (2, 5, 'Le Chauffeur', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (2, 3, 'Nina', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (2, 1, 'Le Maire', 'secondaire');
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (3, 2);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (6, 2);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (5, 2);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (7, 2);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (2, 2);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (9, 2, 6, 1, 'Dîner de famille', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 6, '2026-11-01', 'tournee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (9, 1);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (10, 2, 6, 2, 'Rencontre fortuite', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 12, '2026-11-04', 'tournee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (10, 3);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (10, 5);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (11, 2, 11, 3, 'Plan-séquence final', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 9, '2026-11-07', 'tournee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (11, 13);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (11, 5);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (11, 1);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (12, 2, 6, 4, 'Aube sur la lagune', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 11, '2026-11-13', 'tournee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (12, 3);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (12, 5);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (13, 2, 6, 5, 'Arrivée au petit matin', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 12, '2026-11-13', 'tournee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (13, 1);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (13, 13);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (14, 2, 11, 6, 'Course-poursuite', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 11, '2026-11-11', 'tournee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (14, 3);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (14, 1);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (14, 13);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (14, 5);
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (7, 'CTR-2026-0007', 2, 13, NULL, 'cachet', '2026-10-02', '2026-11-09', 39, 8600000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (8, 'CTR-2026-0008', 2, 5, NULL, 'cachet', '2026-11-24', '2027-01-30', 68, 4500000, 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (9, 'CTR-2026-0009', 2, 3, NULL, 'cachet', '2026-05-08', '2026-06-11', 35, 8600000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (10, 'CTR-2026-0010', 2, NULL, 2, 'intermittent', '2026-07-10', '2026-08-04', 26, 2500000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (11, 'CTR-2026-0011', 2, NULL, 4, 'cdd_usage', '2026-06-02', '2026-07-05', 34, 2600000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (12, 'CTR-2026-0012', 2, NULL, 8, 'cdd_usage', '2026-09-13', '2026-10-30', 48, 1800000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `films` (`id`, `titre`, `slug`, `genre`, `synopsis`, `duree`, `budget`, `date_debut_tournage`, `date_sortie`, `statut`, `affiche`, `bande_annonce_url`, `is_published`, `is_featured`, `created_at`, `updated_at`) VALUES (3, 'Le Dernier Griot', 'le-dernier-griot', 'Historique', 'Au XIXᵉ siècle, le dernier griot d\'un royaume akan entreprend un voyage pour sauver la mémoire de son peuple.', 142, 820000000, '2024-06-09', '2025-05-15', 'sorti', NULL, NULL, 1, 1, '2026-11-14 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (3, 7, 'Le Maire', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (3, 4, 'Sékou', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (3, 20, 'Awa', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (3, 8, 'Dr Kouadio', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (3, 1, 'Le Griot', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (3, 2, 'Fanta', 'figuration');
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (1, 3);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (2, 3);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (3, 3);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (8, 3);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (7, 3);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (15, 3, 5, 1, 'Révélation sous la pluie', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 3, '2024-06-09', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (15, 7);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (16, 3, 2, 2, 'L\'interrogatoire', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 12, '2024-06-12', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (16, 20);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (17, 3, 8, 3, 'Souvenirs d\'enfance', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 9, '2024-06-19', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (17, 2);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (17, 1);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (17, 7);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (18, 3, 2, 4, 'Le secret', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 12, '2024-06-18', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (18, 8);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (19, 3, 5, 5, 'Confrontation sur le pont', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 7, '2024-06-29', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (19, 20);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (19, 2);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (19, 4);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (20, 3, 5, 6, 'Dîner de famille', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 9, '2024-06-19', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (20, 2);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (21, 3, 8, 7, 'Rencontre fortuite', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 4, '2024-06-27', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (21, 7);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (21, 8);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (21, 20);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (22, 3, 7, 8, 'Plan-séquence final', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 4, '2024-06-30', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (22, 8);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (22, 1);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (22, 4);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (22, 20);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (23, 3, 5, 9, 'Aube sur la lagune', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 6, '2024-06-25', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (23, 1);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (23, 4);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (23, 2);
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (13, 'CTR-2026-0013', 3, 7, NULL, 'cachet', '2026-09-29', '2026-11-08', 41, 7900000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (14, 'CTR-2026-0014', 3, 4, NULL, 'cachet', '2026-01-13', '2026-04-03', 81, 1500000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (15, 'CTR-2026-0015', 3, 20, NULL, 'cachet', '2026-09-29', '2026-12-20', 83, 4500000, 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (16, 'CTR-2026-0016', 3, NULL, 16, 'prestation', '2026-06-26', '2026-08-01', 37, 1100000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (17, 'CTR-2026-0017', 3, NULL, 9, 'prestation', '2026-04-28', '2026-06-11', 45, 1400000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (18, 'CTR-2026-0018', 3, NULL, 20, 'prestation', '2026-07-21', '2026-08-24', 35, 2200000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `films` (`id`, `titre`, `slug`, `genre`, `synopsis`, `duree`, `budget`, `date_debut_tournage`, `date_sortie`, `statut`, `affiche`, `bande_annonce_url`, `is_published`, `is_featured`, `created_at`, `updated_at`) VALUES (4, 'Horizon Lagune', 'horizon-lagune', 'Romance', 'Deux étudiants que tout oppose se retrouvent chaque soir sur le pont de la lagune pour refaire le monde.', 97, 210000000, '2024-12-26', '2025-10-22', 'sorti', NULL, NULL, 1, 0, '2026-11-15 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (4, 15, 'Dr Kouadio', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (4, 10, 'Le Griot', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (4, 20, 'Fanta', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (4, 2, 'Le Promoteur', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (4, 1, 'Tantie Rose', 'secondaire');
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (1, 4);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (8, 4);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (3, 4);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (5, 4);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (24, 4, 4, 1, 'Le départ', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 3, '2024-12-26', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (24, 15);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (24, 10);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (24, 1);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (25, 4, 11, 2, 'Fête au quartier', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 4, '2024-12-31', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (25, 20);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (25, 15);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (26, 4, 11, 3, 'Le piège', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 4, '2024-12-30', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (26, 10);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (26, 20);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (27, 4, 11, 4, 'La traversée', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 2, '2025-01-04', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (27, 1);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (28, 4, 4, 5, 'Le marché s\'éveille', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 12, '2025-01-15', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (28, 20);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (28, 1);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (28, 15);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (29, 4, 11, 6, 'Révélation sous la pluie', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 3, '2025-01-15', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (29, 2);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (29, 10);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (29, 1);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (30, 4, 4, 7, 'L\'interrogatoire', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 8, '2025-01-19', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (30, 20);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (30, 2);
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (19, 'CTR-2026-0019', 4, 15, NULL, 'cachet', '2026-02-06', '2026-04-09', 63, 2300000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (20, 'CTR-2026-0020', 4, 10, NULL, 'cachet', '2026-02-03', '2026-03-26', 52, 10200000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (21, 'CTR-2026-0021', 4, 20, NULL, 'cachet', '2026-03-20', '2026-04-12', 24, 9600000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (22, 'CTR-2026-0022', 4, NULL, 19, 'cdd_usage', '2026-06-26', '2026-09-24', 91, 4500000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (23, 'CTR-2026-0023', 4, NULL, 17, 'prestation', '2026-08-22', '2026-09-21', 31, 1400000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (24, 'CTR-2026-0024', 4, NULL, 15, 'intermittent', '2026-06-25', '2026-09-23', 91, 3400000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `films` (`id`, `titre`, `slug`, `genre`, `synopsis`, `duree`, `budget`, `date_debut_tournage`, `date_sortie`, `statut`, `affiche`, `bande_annonce_url`, `is_published`, `is_featured`, `created_at`, `updated_at`) VALUES (5, 'Kôrô', 'koro', 'Comédie', 'Pour hériter de son oncle, un jeune cadre pressé doit passer un mois au village… avec toute la famille.', 95, 160000000, '2025-11-11', '2026-07-29', 'sorti', NULL, NULL, 1, 0, '2026-11-16 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (5, 10, 'Le Promoteur', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (5, 1, 'Tantie Rose', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (5, 14, 'Ismaël', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (5, 13, 'Clarisse', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (5, 3, 'Le Pêcheur', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (5, 15, 'Bakary', 'figuration');
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (6, 5);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (3, 5);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (2, 5);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (7, 5);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (31, 5, 12, 1, 'Rencontre fortuite', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 7, '2025-11-11', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (31, 1);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (32, 5, 6, 2, 'Plan-séquence final', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 10, '2025-11-15', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (32, 1);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (32, 3);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (32, 10);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (32, 14);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (33, 5, 12, 3, 'Aube sur la lagune', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 10, '2025-11-21', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (33, 15);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (33, 10);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (34, 5, 4, 4, 'Arrivée au petit matin', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 9, '2025-11-17', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (34, 13);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (34, 10);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (34, 14);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (35, 5, 6, 5, 'Course-poursuite', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 4, '2025-11-23', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (35, 1);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (35, 10);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (35, 3);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (36, 5, 12, 6, 'Le départ', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 3, '2025-11-21', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (36, 10);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (37, 5, 4, 7, 'Fête au quartier', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 12, '2025-11-23', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (37, 13);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (38, 5, 6, 8, 'Le piège', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 7, '2025-12-02', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (38, 1);
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (25, 'CTR-2026-0025', 5, 10, NULL, 'cachet', '2026-08-11', '2026-09-03', 24, 6200000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (26, 'CTR-2026-0026', 5, 1, NULL, 'cachet', '2026-11-24', '2026-12-19', 26, 10600000, 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (27, 'CTR-2026-0027', 5, 14, NULL, 'cachet', '2026-01-16', '2026-03-03', 47, 6200000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (28, 'CTR-2026-0028', 5, NULL, 7, 'prestation', '2026-03-13', '2026-06-02', 82, 3400000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (29, 'CTR-2026-0029', 5, NULL, 5, 'cdd_usage', '2026-11-18', '2027-02-15', 90, 3900000, 'brouillon', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (30, 'CTR-2026-0030', 5, NULL, 15, 'intermittent', '2026-10-25', '2026-12-16', 53, 2400000, 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `films` (`id`, `titre`, `slug`, `genre`, `synopsis`, `duree`, `budget`, `date_debut_tournage`, `date_sortie`, `statut`, `affiche`, `bande_annonce_url`, `is_published`, `is_featured`, `created_at`, `updated_at`) VALUES (6, 'Saison des Pluies', 'saison-des-pluies', 'Drame', 'Trois sœurs se retrouvent dans la maison familiale de Man pendant la saison des pluies et doivent affronter un secret enfoui.', 126, 300000000, '2026-06-19', '2027-03-01', 'post_production', NULL, NULL, 1, 0, '2026-11-17 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (6, 18, 'Clarisse', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (6, 12, 'Le Pêcheur', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (6, 17, 'Bakary', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (6, 3, 'Inspectrice Lago', 'secondaire');
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (8, 6);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (6, 6);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (3, 6);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (2, 6);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (4, 6);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (39, 6, 7, 1, 'L\'interrogatoire', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 3, '2026-06-19', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (39, 3);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (40, 6, 7, 2, 'Souvenirs d\'enfance', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 7, '2026-06-23', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (40, 3);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (40, 12);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (41, 6, 1, 3, 'Le secret', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 9, '2026-06-27', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (41, 18);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (41, 3);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (42, 6, 1, 4, 'Confrontation sur le pont', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 3, '2026-07-04', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (42, 17);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (43, 6, 1, 5, 'Dîner de famille', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 8, '2026-07-01', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (43, 3);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (44, 6, 7, 6, 'Rencontre fortuite', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 8, '2026-07-14', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (44, 17);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (44, 18);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (44, 3);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (45, 6, 7, 7, 'Plan-séquence final', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 4, '2026-07-19', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (45, 3);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (45, 18);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (45, 17);
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (31, 'CTR-2026-0031', 6, 18, NULL, 'cachet', '2026-01-08', '2026-03-05', 57, 3800000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (32, 'CTR-2026-0032', 6, 12, NULL, 'cachet', '2026-04-02', '2026-06-15', 75, 7400000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (33, 'CTR-2026-0033', 6, 17, NULL, 'cachet', '2026-02-28', '2026-03-30', 31, 4000000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (34, 'CTR-2026-0034', 6, NULL, 21, 'cdd_usage', '2026-08-27', '2026-11-13', 79, 1000000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (35, 'CTR-2026-0035', 6, NULL, 4, 'intermittent', '2026-06-25', '2026-09-03', 71, 3700000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (36, 'CTR-2026-0036', 6, NULL, 16, 'cdd_usage', '2026-08-26', '2026-10-06', 42, 800000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `films` (`id`, `titre`, `slug`, `genre`, `synopsis`, `duree`, `budget`, `date_debut_tournage`, `date_sortie`, `statut`, `affiche`, `bande_annonce_url`, `is_published`, `is_featured`, `created_at`, `updated_at`) VALUES (7, 'Marée Haute', 'maree-haute', 'Action', 'Une ancienne championne de surf infiltre un réseau de contrebande opérant depuis les plages d\'Assinie.', 112, 650000000, '2025-04-05', '2025-12-31', 'sorti', NULL, NULL, 1, 0, '2026-11-18 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (7, 7, 'Inspectrice Lago', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (7, 10, 'Ange', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (7, 19, 'Adjoua', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (7, 15, 'Koffi', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (7, 4, 'le Commissaire', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (7, 20, 'Mamie Akissi', 'figuration');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (7, 1, 'Le Chauffeur', 'cameo');
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (8, 7);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (1, 7);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (7, 7);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (2, 7);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (6, 7);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (46, 7, 5, 1, 'Fête au quartier', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 3, '2025-04-05', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (46, 7);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (46, 10);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (46, 15);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (46, 4);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (47, 7, 9, 2, 'Le piège', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 10, '2025-04-09', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (47, 7);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (47, 19);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (47, 20);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (48, 7, 9, 3, 'La traversée', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 6, '2025-04-15', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (48, 19);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (49, 7, 8, 4, 'Le marché s\'éveille', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 7, '2025-04-17', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (49, 1);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (49, 20);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (50, 7, 8, 5, 'Révélation sous la pluie', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 6, '2025-04-21', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (50, 20);
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (37, 'CTR-2026-0037', 7, 7, NULL, 'cachet', '2026-11-15', '2026-12-29', 45, 8900000, 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (38, 'CTR-2026-0038', 7, 10, NULL, 'cachet', '2026-10-10', '2026-12-31', 83, 2100000, 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (39, 'CTR-2026-0039', 7, 19, NULL, 'cachet', '2026-11-15', '2027-02-01', 79, 2600000, 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (40, 'CTR-2026-0040', 7, NULL, 17, 'cdd_usage', '2026-10-19', '2026-12-30', 73, 2300000, 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (41, 'CTR-2026-0041', 7, NULL, 24, 'cdd_usage', '2026-07-17', '2026-10-08', 84, 2300000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (42, 'CTR-2026-0042', 7, NULL, 16, 'cdd_usage', '2026-05-22', '2026-08-09', 80, 3600000, 'brouillon', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `films` (`id`, `titre`, `slug`, `genre`, `synopsis`, `duree`, `budget`, `date_debut_tournage`, `date_sortie`, `statut`, `affiche`, `bande_annonce_url`, `is_published`, `is_featured`, `created_at`, `updated_at`) VALUES (8, 'Le Silence des Collines', 'le-silence-des-collines', 'Policier', 'Une inspectrice mutée dans l\'Ouest enquête sur une série de disparitions que personne ne veut voir.', 109, 240000000, '2024-03-01', '2024-12-06', 'sorti', NULL, NULL, 1, 0, '2026-11-19 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (8, 16, 'Koffi', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (8, 13, 'le Commissaire', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (8, 23, 'Mamie Akissi', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (8, 9, 'Le Chauffeur', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (8, 14, 'Nina', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (8, 7, 'Le Maire', 'figuration');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (8, 1, 'Sékou', 'cameo');
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (2, 8);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (3, 8);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (7, 8);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (1, 8);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (5, 8);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (8, 8);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (51, 8, 8, 1, 'Plan-séquence final', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 3, '2024-03-01', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (51, 9);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (51, 14);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (51, 13);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (52, 8, 8, 2, 'Aube sur la lagune', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 8, '2024-03-03', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (52, 13);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (52, 23);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (52, 16);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (53, 8, 8, 3, 'Arrivée au petit matin', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 9, '2024-03-07', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (53, 14);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (53, 13);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (53, 1);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (54, 8, 8, 4, 'Course-poursuite', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 5, '2024-03-10', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (54, 13);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (55, 8, 12, 5, 'Le départ', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 5, '2024-03-17', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (55, 16);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (56, 8, 8, 6, 'Fête au quartier', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 9, '2024-03-11', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (56, 14);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (57, 8, 12, 7, 'Le piège', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 11, '2024-03-25', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (57, 13);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (57, 23);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (57, 7);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (58, 8, 12, 8, 'La traversée', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 11, '2024-03-22', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (58, 7);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (58, 16);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (58, 13);
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (43, 'CTR-2026-0043', 8, 16, NULL, 'cachet', '2026-03-18', '2026-04-11', 25, 9400000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (44, 'CTR-2026-0044', 8, 13, NULL, 'cachet', '2026-04-19', '2026-06-22', 65, 3900000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (45, 'CTR-2026-0045', 8, 23, NULL, 'cachet', '2026-09-24', '2026-11-08', 46, 2800000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (46, 'CTR-2026-0046', 8, NULL, 11, 'cdd_usage', '2026-07-31', '2026-09-27', 59, 2300000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (47, 'CTR-2026-0047', 8, NULL, 21, 'cdd_usage', '2026-07-01', '2026-09-10', 72, 3100000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (48, 'CTR-2026-0048', 8, NULL, 15, 'cdd_usage', '2025-12-23', '2026-03-18', 86, 2600000, 'brouillon', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `films` (`id`, `titre`, `slug`, `genre`, `synopsis`, `duree`, `budget`, `date_debut_tournage`, `date_sortie`, `statut`, `affiche`, `bande_annonce_url`, `is_published`, `is_featured`, `created_at`, `updated_at`) VALUES (9, 'Les Enfants du Plateau', 'les-enfants-du-plateau', 'Comédie', 'Une bande de coursiers à moto décide de monter la plus grande fête jamais organisée au cœur du quartier des affaires.', 99, 190000000, '2026-01-30', '2026-10-17', 'sorti', NULL, NULL, 1, 0, '2026-11-20 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (9, 12, 'Le Chauffeur', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (9, 21, 'Nina', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (9, 15, 'Le Maire', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (9, 10, 'Sékou', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (9, 16, 'Awa', 'secondaire');
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (6, 9);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (1, 9);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (8, 9);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (5, 9);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (4, 9);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (2, 9);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (59, 9, 9, 1, 'Souvenirs d\'enfance', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 12, '2026-01-30', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (59, 10);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (60, 9, 9, 2, 'Le secret', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 3, '2026-02-01', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (60, 12);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (60, 16);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (61, 9, 9, 3, 'Confrontation sur le pont', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 2, '2026-02-07', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (61, 15);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (62, 9, 8, 4, 'Dîner de famille', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 12, '2026-02-14', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (62, 10);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (62, 15);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (62, 21);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (62, 12);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (63, 9, 3, 5, 'Rencontre fortuite', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 3, '2026-02-19', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (63, 12);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (63, 15);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (63, 16);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (63, 10);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (64, 9, 8, 6, 'Plan-séquence final', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 5, '2026-02-24', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (64, 16);
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (49, 'CTR-2026-0049', 9, 12, NULL, 'cachet', '2026-11-09', '2027-01-21', 74, 9100000, 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (50, 'CTR-2026-0050', 9, 21, NULL, 'cachet', '2026-01-04', '2026-01-25', 22, 8900000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (51, 'CTR-2026-0051', 9, 15, NULL, 'cachet', '2026-04-07', '2026-05-11', 35, 6000000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (52, 'CTR-2026-0052', 9, NULL, 8, 'cdd_usage', '2026-05-21', '2026-07-25', 66, 2000000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (53, 'CTR-2026-0053', 9, NULL, 10, 'prestation', '2026-04-01', '2026-04-22', 22, 1100000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (54, 'CTR-2026-0054', 9, NULL, 22, 'intermittent', '2026-04-02', '2026-06-07', 67, 2900000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `films` (`id`, `titre`, `slug`, `genre`, `synopsis`, `duree`, `budget`, `date_debut_tournage`, `date_sortie`, `statut`, `affiche`, `bande_annonce_url`, `is_published`, `is_featured`, `created_at`, `updated_at`) VALUES (10, 'Cacao, l\'or brun', 'cacao-l-or-brun', 'Documentaire', 'Des plantations de Soubré aux chocolatiers parisiens, enquête sur une filière qui fait vivre six millions de personnes.', 88, 75000000, '2025-07-14', '2026-04-30', 'sorti', NULL, NULL, 1, 0, '2026-11-21 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (10, 20, 'Sékou', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (10, 6, 'Awa', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (10, 22, 'Dr Kouadio', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (10, 9, 'Le Griot', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (10, 12, 'Fanta', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (10, 21, 'Le Promoteur', 'figuration');
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (2, 10);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (7, 10);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (6, 10);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (3, 10);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (65, 10, 3, 1, 'Le piège', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 4, '2025-07-14', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (65, 22);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (65, 21);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (66, 10, 12, 2, 'La traversée', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 3, '2025-07-19', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (66, 20);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (66, 6);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (66, 22);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (66, 12);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (67, 10, 12, 3, 'Le marché s\'éveille', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 5, '2025-07-22', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (67, 21);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (67, 22);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (67, 12);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (68, 10, 12, 4, 'Révélation sous la pluie', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 6, '2025-07-23', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (68, 6);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (68, 22);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (69, 10, 3, 5, 'L\'interrogatoire', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 11, '2025-07-30', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (69, 21);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (69, 20);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (69, 12);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (70, 10, 5, 6, 'Souvenirs d\'enfance', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 12, '2025-08-03', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (70, 20);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (70, 12);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (70, 9);
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (55, 'CTR-2026-0055', 10, 20, NULL, 'cachet', '2026-06-28', '2026-09-15', 80, 7200000, 'brouillon', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (56, 'CTR-2026-0056', 10, 6, NULL, 'cachet', '2026-04-08', '2026-05-31', 54, 11600000, 'brouillon', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (57, 'CTR-2026-0057', 10, 22, NULL, 'cachet', '2026-05-28', '2026-07-06', 40, 9400000, 'brouillon', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (58, 'CTR-2026-0058', 10, NULL, 20, 'intermittent', '2026-09-02', '2026-10-14', 43, 2300000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (59, 'CTR-2026-0059', 10, NULL, 5, 'intermittent', '2026-07-02', '2026-08-11', 41, 2400000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (60, 'CTR-2026-0060', 10, NULL, 2, 'intermittent', '2026-07-22', '2026-08-28', 38, 2100000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `films` (`id`, `titre`, `slug`, `genre`, `synopsis`, `duree`, `budget`, `date_debut_tournage`, `date_sortie`, `statut`, `affiche`, `bande_annonce_url`, `is_published`, `is_featured`, `created_at`, `updated_at`) VALUES (11, 'Étoile de Bassam', 'etoile-de-bassam', 'Aventure', 'Une adolescente découvre une carte au trésor dans une maison coloniale de Grand-Bassam.', 115, 520000000, '2026-11-16', '2027-09-22', 'en_tournage', NULL, NULL, 1, 0, '2026-11-22 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (11, 6, 'Le Griot', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (11, 1, 'Fanta', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (11, 11, 'Le Promoteur', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (11, 4, 'Tantie Rose', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (11, 14, 'Ismaël', 'secondaire');
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (2, 11);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (6, 11);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (8, 11);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (71, 11, 6, 1, 'Aube sur la lagune', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 8, '2026-11-16', 'tournee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (71, 14);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (71, 4);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (71, 6);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (72, 11, 10, 2, 'Arrivée au petit matin', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 7, '2026-11-21', 'tournee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (72, 14);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (72, 1);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (72, 11);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (72, 6);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (73, 11, 11, 3, 'Course-poursuite', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 11, '2026-11-24', 'tournee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (73, 4);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (73, 14);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (73, 6);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (73, 11);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (74, 11, 3, 4, 'Le départ', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 12, '2026-11-22', 'tournee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (74, 4);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (74, 11);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (75, 11, 10, 5, 'Fête au quartier', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 7, '2026-11-24', 'tournee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (75, 11);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (75, 14);
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (61, 'CTR-2026-0061', 11, 6, NULL, 'cachet', '2026-03-29', '2026-05-13', 46, 10300000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (62, 'CTR-2026-0062', 11, 1, NULL, 'cachet', '2026-02-09', '2026-05-05', 86, 9000000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (63, 'CTR-2026-0063', 11, 11, NULL, 'cachet', '2025-12-29', '2026-03-04', 66, 4800000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (64, 'CTR-2026-0064', 11, NULL, 6, 'intermittent', '2026-11-24', '2026-12-26', 33, 1600000, 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (65, 'CTR-2026-0065', 11, NULL, 21, 'intermittent', '2026-03-26', '2026-06-20', 87, 3300000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (66, 'CTR-2026-0066', 11, NULL, 19, 'cdd_usage', '2026-08-04', '2026-09-10', 38, 3800000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `films` (`id`, `titre`, `slug`, `genre`, `synopsis`, `duree`, `budget`, `date_debut_tournage`, `date_sortie`, `statut`, `affiche`, `bande_annonce_url`, `is_published`, `is_featured`, `created_at`, `updated_at`) VALUES (12, 'L\'Ombre du Baobab', 'l-ombre-du-baobab', 'Fantastique', 'Un baobab millénaire abrite un esprit capable d\'exaucer un vœu, mais à quel prix ?', 120, 700000000, '2027-01-25', '2028-03-20', 'en_preparation', NULL, NULL, 1, 0, '2026-11-23 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (12, 7, 'Tantie Rose', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (12, 9, 'Ismaël', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (12, 5, 'Clarisse', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (12, 24, 'Le Pêcheur', 'secondaire');
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (5, 12);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (8, 12);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (2, 12);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (76, 12, 9, 1, 'Le secret', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 6, '2027-01-25', 'a_tourner', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (76, 9);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (76, 5);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (77, 12, 9, 2, 'Confrontation sur le pont', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 7, '2027-01-27', 'a_tourner', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (77, 9);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (77, 7);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (78, 12, 9, 3, 'Dîner de famille', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 6, '2027-01-29', 'a_tourner', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (78, 7);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (78, 5);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (78, 24);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (79, 12, 9, 4, 'Rencontre fortuite', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 7, '2027-01-31', 'a_tourner', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (79, 24);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (79, 7);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (80, 12, 9, 5, 'Plan-séquence final', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 9, '2027-02-14', 'a_tourner', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (80, 24);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (80, 5);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (80, 9);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (81, 12, 9, 6, 'Aube sur la lagune', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 8, '2027-02-04', 'a_tourner', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (81, 5);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (82, 12, 10, 7, 'Arrivée au petit matin', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 9, '2027-02-24', 'a_tourner', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (82, 5);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (82, 7);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (83, 12, 9, 8, 'Course-poursuite', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 3, '2027-02-22', 'a_tourner', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (83, 24);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (83, 7);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (83, 5);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (84, 12, 9, 9, 'Le départ', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 8, '2027-03-06', 'a_tourner', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (84, 5);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (84, 24);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (84, 7);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (84, 9);
-INSERT INTO `films` (`id`, `titre`, `slug`, `genre`, `synopsis`, `duree`, `budget`, `date_debut_tournage`, `date_sortie`, `statut`, `affiche`, `bande_annonce_url`, `is_published`, `is_featured`, `created_at`, `updated_at`) VALUES (13, 'Code Akwaba', 'code-akwaba', 'Science-fiction', 'En 2061, Abidjan est devenue la capitale technologique du continent. Une hackeuse découvre que l\'IA qui gère la ville ment.', 128, 1200000000, '2027-03-26', '2028-08-07', 'en_preparation', NULL, NULL, 1, 0, '2026-11-24 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (13, 2, 'Le Pêcheur', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (13, 12, 'Bakary', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (13, 19, 'Inspectrice Lago', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (13, 11, 'Ange', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (13, 13, 'Adjoua', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (13, 24, 'Koffi', 'figuration');
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (4, 13);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (3, 13);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (7, 13);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (2, 13);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (8, 13);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (1, 13);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (85, 13, 4, 1, 'La traversée', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 6, '2027-03-26', 'a_tourner', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (85, 19);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (85, 24);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (86, 13, 4, 2, 'Le marché s\'éveille', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 9, '2027-03-31', 'a_tourner', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (86, 2);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (87, 13, 11, 3, 'Révélation sous la pluie', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 11, '2027-04-05', 'a_tourner', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (87, 12);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (87, 13);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (87, 24);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (87, 2);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (88, 13, 4, 4, 'L\'interrogatoire', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 6, '2027-04-10', 'a_tourner', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (88, 11);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (88, 19);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (89, 13, 4, 5, 'Souvenirs d\'enfance', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 3, '2027-04-11', 'a_tourner', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (89, 13);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (89, 19);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (89, 24);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (90, 13, 11, 6, 'Le secret', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 8, '2027-04-15', 'a_tourner', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (90, 12);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (90, 2);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (90, 24);
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (67, 'CTR-2026-0067', 13, 2, NULL, 'cachet', '2026-08-31', '2026-11-28', 90, 7000000, 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (68, 'CTR-2026-0068', 13, 12, NULL, 'cachet', '2026-06-06', '2026-07-28', 53, 7600000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (69, 'CTR-2026-0069', 13, 19, NULL, 'cachet', '2026-08-29', '2026-11-04', 68, 10000000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (70, 'CTR-2026-0070', 13, NULL, 16, 'cdd_usage', '2026-10-06', '2026-12-24', 80, 4100000, 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (71, 'CTR-2026-0071', 13, NULL, 19, 'prestation', '2025-12-24', '2026-02-22', 61, 3900000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (72, 'CTR-2026-0072', 13, NULL, 22, 'intermittent', '2026-05-03', '2026-06-14', 43, 4200000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `films` (`id`, `titre`, `slug`, `genre`, `synopsis`, `duree`, `budget`, `date_debut_tournage`, `date_sortie`, `statut`, `affiche`, `bande_annonce_url`, `is_published`, `is_featured`, `created_at`, `updated_at`) VALUES (14, 'Les Masques de Man', 'les-masques-de-man', 'Horreur', 'Une équipe de documentaristes filme une cérémonie interdite. Ils n\'auraient jamais dû allumer la caméra.', 101, 180000000, '2026-05-10', '2027-01-25', 'post_production', NULL, NULL, 1, 0, '2026-11-25 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (14, 9, 'Ange', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (14, 13, 'Adjoua', 'principal');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (14, 2, 'Koffi', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (14, 18, 'le Commissaire', 'secondaire');
-INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`) VALUES (14, 10, 'Mamie Akissi', 'secondaire');
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (1, 14);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (4, 14);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (2, 14);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (3, 14);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (5, 14);
-INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES (8, 14);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (91, 14, 4, 1, 'Arrivée au petit matin', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 9, '2026-05-10', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (91, 10);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (92, 14, 3, 2, 'Course-poursuite', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 3, '2026-05-15', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (92, 13);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (92, 18);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (92, 9);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (92, 2);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (93, 14, 3, 3, 'Le départ', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 6, '2026-05-14', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (93, 18);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (93, 2);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (93, 10);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (94, 14, 3, 4, 'Fête au quartier', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 11, '2026-05-19', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (94, 9);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (94, 18);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (94, 13);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (94, 2);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (95, 14, 3, 5, 'Le piège', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 10, '2026-05-30', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (95, 18);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (95, 2);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (95, 9);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (95, 10);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (96, 14, 9, 6, 'La traversée', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 5, '2026-05-25', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (96, 18);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (96, 9);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (96, 13);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (97, 14, 3, 7, 'Le marché s\'éveille', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 11, '2026-06-03', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (97, 10);
-INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES (98, 14, 3, 8, 'Révélation sous la pluie', 'Découpage technique, plan de travail et intentions de mise en scène de la séquence.', 7, '2026-06-14', 'montee', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (98, 10);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (98, 18);
-INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES (98, 13);
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (73, 'CTR-2026-0073', 14, 9, NULL, 'cachet', '2026-05-10', '2026-07-22', 74, 3000000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (74, 'CTR-2026-0074', 14, 13, NULL, 'cachet', '2026-09-09', '2026-11-30', 83, 10300000, 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (75, 'CTR-2026-0075', 14, 2, NULL, 'cachet', '2026-08-17', '2026-09-25', 40, 7600000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (76, 'CTR-2026-0076', 14, NULL, 5, 'intermittent', '2026-01-07', '2026-04-06', 90, 800000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (77, 'CTR-2026-0077', 14, NULL, 4, 'prestation', '2026-09-13', '2026-11-25', 74, 3100000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES (78, 'CTR-2026-0078', 14, NULL, 9, 'cdd_usage', '2026-05-25', '2026-07-06', 43, 2700000, 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-26 12:58:42', '2026-11-26 12:58:42');
-INSERT INTO `activity_logs` (`id`, `user_id`, `action`, `subject_type`, `subject_id`, `description`, `ip`, `user_agent`, `created_at`) VALUES (1, 1, 'login', NULL, NULL, 'Connexion réussie', '127.0.0.1', NULL, '2026-11-26 07:58:42');
-INSERT INTO `activity_logs` (`id`, `user_id`, `action`, `subject_type`, `subject_id`, `description`, `ip`, `user_agent`, `created_at`) VALUES (2, 1, 'create', NULL, NULL, 'Le film « Code Akwaba » a été créé', '127.0.0.1', NULL, '2026-11-26 08:38:42');
-INSERT INTO `activity_logs` (`id`, `user_id`, `action`, `subject_type`, `subject_id`, `description`, `ip`, `user_agent`, `created_at`) VALUES (3, 1, 'update', NULL, NULL, 'Casting de « Nuit Blanche à Treichville » mis à jour', '127.0.0.1', NULL, '2026-11-26 09:58:42');
-INSERT INTO `activity_logs` (`id`, `user_id`, `action`, `subject_type`, `subject_id`, `description`, `ip`, `user_agent`, `created_at`) VALUES (4, 1, 'security', NULL, NULL, 'Double authentification activée', '127.0.0.1', NULL, '2026-11-26 11:28:42');
-INSERT INTO `activity_logs` (`id`, `user_id`, `action`, `subject_type`, `subject_id`, `description`, `ip`, `user_agent`, `created_at`) VALUES (5, 1, 'create', NULL, NULL, 'Le contrat « CTR-2026-0001 » a été créé', '127.0.0.1', NULL, '2026-11-26 12:18:42');
-INSERT INTO `notifications` (`id`, `user_id`, `actor_id`, `type`, `title`, `body`, `url`, `icon`, `color`, `read_at`, `created_at`) VALUES (1, 1, 2, 'contrat', 'Le contrat « CTR-2026-0004 » a été modifié', 'Statut : Signé → En cours · par Awa Koné', '/admin/contrats/4', 'file-text', 'success', NULL, '2026-11-26 12:46:42');
-INSERT INTO `notifications` (`id`, `user_id`, `actor_id`, `type`, `title`, `body`, `url`, `icon`, `color`, `read_at`, `created_at`) VALUES (2, 1, 2, 'casting', 'Casting de « Nuit Blanche à Treichville » : Prisca ADJOVI rejoint la distribution', 'Rôle : Nina (Second rôle) · par Awa Koné', '/admin/films/2?tab=casting', 'star', 'warning', NULL, '2026-11-26 12:13:42');
-INSERT INTO `notifications` (`id`, `user_id`, `actor_id`, `type`, `title`, `body`, `url`, `icon`, `color`, `read_at`, `created_at`) VALUES (3, 1, 3, 'scene', 'La scène « Scène 3 — Le marché s\'éveille » a été ajoutée', 'par Yao Kouassi', '/admin/scenes', 'video', 'info', NULL, '2026-11-26 10:38:42');
-INSERT INTO `notifications` (`id`, `user_id`, `actor_id`, `type`, `title`, `body`, `url`, `icon`, `color`, `read_at`, `created_at`) VALUES (4, 1, NULL, 'securite', 'Nouvelle connexion à votre compte', 'Depuis l\'adresse 192.168.1.24 (précédente : 127.0.0.1). Si ce n\'était pas vous, changez votre mot de passe.', '/admin/profil?tab=securite', 'shield', 'danger', '2026-11-26 11:58:42', '2026-11-26 07:58:42');
-INSERT INTO `notifications` (`id`, `user_id`, `actor_id`, `type`, `title`, `body`, `url`, `icon`, `color`, `read_at`, `created_at`) VALUES (5, 1, 4, 'personne', 'Le technicien « Kader TANOH » a été ajouté', 'par Mariam Traoré', '/admin/techniciens', 'users', 'info', '2026-11-25 13:38:42', '2026-11-25 11:58:42');
-INSERT INTO `notifications` (`id`, `user_id`, `actor_id`, `type`, `title`, `body`, `url`, `icon`, `color`, `read_at`, `created_at`) VALUES (6, 1, 2, 'film', 'Le film « Code Akwaba » a été ajouté', 'par Awa Koné', '/admin/films/13', 'film', 'primary', '2026-11-24 14:18:42', '2026-11-24 12:38:42');
-INSERT INTO `notifications` (`id`, `user_id`, `actor_id`, `type`, `title`, `body`, `url`, `icon`, `color`, `read_at`, `created_at`) VALUES (7, 2, 1, 'compte', 'Bienvenue sur CinéGest', 'Votre compte a été créé. Pensez à changer votre mot de passe et à activer la double authentification.', '/admin/profil?tab=securite', 'user', 'primary', NULL, '2026-11-23 18:18:42');
-INSERT INTO `notifications` (`id`, `user_id`, `actor_id`, `type`, `title`, `body`, `url`, `icon`, `color`, `read_at`, `created_at`) VALUES (8, 2, 4, 'contrat', 'Le contrat « CTR-2026-0021 » a été ajouté', 'Signataire : Moussa DIALLO · par Mariam Traoré', '/admin/contrats/21', 'file-text', 'success', NULL, '2026-11-26 11:28:42');
-INSERT INTO `notifications` (`id`, `user_id`, `actor_id`, `type`, `title`, `body`, `url`, `icon`, `color`, `read_at`, `created_at`) VALUES (9, 3, 2, 'film', 'Le film « Étoile de Bassam » a été modifié', 'par Awa Koné', '/admin/films/11', 'film', 'primary', NULL, '2026-11-26 09:38:42');
-INSERT INTO `notifications` (`id`, `user_id`, `actor_id`, `type`, `title`, `body`, `url`, `icon`, `color`, `read_at`, `created_at`) VALUES (10, 4, 2, 'contrat', 'Le contrat « CTR-2026-0004 » a été modifié', 'Statut : Signé → En cours · par Awa Koné', '/admin/contrats/4', 'file-text', 'success', NULL, '2026-11-26 12:46:42');
+-- --------------------------------------------------------------
+--  2. Données de démonstration
+-- --------------------------------------------------------------
+
+-- roles (6 lignes)
+INSERT INTO `roles` (`id`, `name`, `slug`, `description`, `color`, `is_system`, `created_at`, `updated_at`) VALUES
+('1', 'Super administrateur', 'super-admin', 'Accès total à la plateforme, y compris la sécurité et l\'historique des utilisateurs.', 'danger', '1', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('2', 'Administrateur', 'administrateur', 'Gère les contenus et les comptes utilisateurs (sans les rôles ni l\'historique).', 'primary', '1', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('3', 'Producteur', 'producteur', 'Pilote les films, les scènes, le casting et les contrats (sans suppression).', 'secondary', '0', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('4', 'Régisseur', 'regisseur', 'Organise les tournages : scènes et lieux (sans suppression).', 'warning', '0', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('5', 'Chargé RH & casting', 'rh-casting', 'Gère acteurs, techniciens, équipes et contrats (sans suppression).', 'success', '0', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('6', 'Lecteur', 'lecteur', 'Membre du site public : profil et favoris (pas d\'accès au back-office).', 'info', '0', '2026-11-25 18:37:35', '2026-11-25 18:37:35');
+
+-- permissions (38 lignes)
+INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES
+('1', 'Consulter — Tableau de bord', 'dashboard.view', 'dashboard', '2026-11-25 18:37:35'),
+('2', 'Consulter — Films', 'films.view', 'films', '2026-11-25 18:37:35'),
+('3', 'Créer — Films', 'films.create', 'films', '2026-11-25 18:37:35'),
+('4', 'Modifier — Films', 'films.edit', 'films', '2026-11-25 18:37:35'),
+('5', 'Supprimer — Films', 'films.delete', 'films', '2026-11-25 18:37:35'),
+('6', 'Consulter — Scènes', 'scenes.view', 'scenes', '2026-11-25 18:37:35'),
+('7', 'Créer — Scènes', 'scenes.create', 'scenes', '2026-11-25 18:37:35'),
+('8', 'Modifier — Scènes', 'scenes.edit', 'scenes', '2026-11-25 18:37:35'),
+('9', 'Supprimer — Scènes', 'scenes.delete', 'scenes', '2026-11-25 18:37:35'),
+('10', 'Consulter — Acteurs', 'acteurs.view', 'acteurs', '2026-11-25 18:37:35'),
+('11', 'Créer — Acteurs', 'acteurs.create', 'acteurs', '2026-11-25 18:37:35'),
+('12', 'Modifier — Acteurs', 'acteurs.edit', 'acteurs', '2026-11-25 18:37:35'),
+('13', 'Supprimer — Acteurs', 'acteurs.delete', 'acteurs', '2026-11-25 18:37:35'),
+('14', 'Consulter — Lieux de tournage', 'lieux.view', 'lieux', '2026-11-25 18:37:35'),
+('15', 'Créer — Lieux de tournage', 'lieux.create', 'lieux', '2026-11-25 18:37:35'),
+('16', 'Modifier — Lieux de tournage', 'lieux.edit', 'lieux', '2026-11-25 18:37:35'),
+('17', 'Supprimer — Lieux de tournage', 'lieux.delete', 'lieux', '2026-11-25 18:37:35'),
+('18', 'Consulter — Équipes techniques', 'equipes.view', 'equipes', '2026-11-25 18:37:35'),
+('19', 'Créer — Équipes techniques', 'equipes.create', 'equipes', '2026-11-25 18:37:35'),
+('20', 'Modifier — Équipes techniques', 'equipes.edit', 'equipes', '2026-11-25 18:37:35'),
+('21', 'Supprimer — Équipes techniques', 'equipes.delete', 'equipes', '2026-11-25 18:37:35'),
+('22', 'Consulter — Techniciens', 'techniciens.view', 'techniciens', '2026-11-25 18:37:35'),
+('23', 'Créer — Techniciens', 'techniciens.create', 'techniciens', '2026-11-25 18:37:35'),
+('24', 'Modifier — Techniciens', 'techniciens.edit', 'techniciens', '2026-11-25 18:37:35'),
+('25', 'Supprimer — Techniciens', 'techniciens.delete', 'techniciens', '2026-11-25 18:37:35'),
+('26', 'Consulter — Contrats', 'contrats.view', 'contrats', '2026-11-25 18:37:35'),
+('27', 'Créer — Contrats', 'contrats.create', 'contrats', '2026-11-25 18:37:35'),
+('28', 'Modifier — Contrats', 'contrats.edit', 'contrats', '2026-11-25 18:37:35'),
+('29', 'Supprimer — Contrats', 'contrats.delete', 'contrats', '2026-11-25 18:37:35'),
+('30', 'Consulter — Utilisateurs', 'users.view', 'users', '2026-11-25 18:37:35'),
+('31', 'Créer — Utilisateurs', 'users.create', 'users', '2026-11-25 18:37:35'),
+('32', 'Modifier — Utilisateurs', 'users.edit', 'users', '2026-11-25 18:37:35'),
+('33', 'Supprimer — Utilisateurs', 'users.delete', 'users', '2026-11-25 18:37:35'),
+('34', 'Consulter — Rôles & permissions', 'roles.view', 'roles', '2026-11-25 18:37:35'),
+('35', 'Créer — Rôles & permissions', 'roles.create', 'roles', '2026-11-25 18:37:35'),
+('36', 'Modifier — Rôles & permissions', 'roles.edit', 'roles', '2026-11-25 18:37:35'),
+('37', 'Supprimer — Rôles & permissions', 'roles.delete', 'roles', '2026-11-25 18:37:35'),
+('38', 'Consulter — Journal d\'activité', 'logs.view', 'logs', '2026-11-25 18:37:35');
+
+-- role_permission (73 lignes)
+INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES
+('2', '1'),
+('2', '2'),
+('2', '3'),
+('2', '4'),
+('2', '5'),
+('2', '6'),
+('2', '7'),
+('2', '8'),
+('2', '9'),
+('2', '10'),
+('2', '11'),
+('2', '12'),
+('2', '13'),
+('2', '14'),
+('2', '15'),
+('2', '16'),
+('2', '17'),
+('2', '18'),
+('2', '19'),
+('2', '20'),
+('2', '21'),
+('2', '22'),
+('2', '23'),
+('2', '24'),
+('2', '25'),
+('2', '26'),
+('2', '27'),
+('2', '28'),
+('2', '29'),
+('2', '30'),
+('2', '31'),
+('2', '32'),
+('3', '1'),
+('3', '2'),
+('3', '3'),
+('3', '4'),
+('3', '6'),
+('3', '7'),
+('3', '8'),
+('3', '10'),
+('3', '11'),
+('3', '12'),
+('3', '14'),
+('3', '18'),
+('3', '22'),
+('3', '26'),
+('3', '27'),
+('3', '28'),
+('4', '1'),
+('4', '2');
+INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES
+('4', '6'),
+('4', '7'),
+('4', '8'),
+('4', '10'),
+('4', '14'),
+('4', '15'),
+('4', '16'),
+('4', '18'),
+('4', '22'),
+('5', '1'),
+('5', '2'),
+('5', '10'),
+('5', '11'),
+('5', '12'),
+('5', '18'),
+('5', '19'),
+('5', '20'),
+('5', '22'),
+('5', '23'),
+('5', '24'),
+('5', '26'),
+('5', '27'),
+('5', '28');
+
+-- users (5 lignes)
+INSERT INTO `users` (`id`, `name`, `email`, `password`, `phone`, `avatar`, `is_active`, `two_factor_enabled`, `two_factor_secret`, `two_factor_recovery_codes`, `two_factor_last_slice`, `two_factor_confirmed_at`, `last_login_at`, `last_login_ip`, `created_at`, `updated_at`) VALUES
+('1', 'Administrateur CinéGest', 'admin@cinegest.local', '$2y$10$2FKy6xXSxJU114bs1UCJLuqm.qu5P805Y3LfZoLYXEdJK74CzJE8S', NULL, NULL, '1', '0', NULL, NULL, NULL, NULL, '2026-11-29 16:29:33', '::1', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('2', 'Awa Koné', 'producteur@cinegest.local', '$2y$10$uiCefj7o7Wze25Ukh2XRzOv9jX7NYTjRC/oAgphBqFL/VUpk2sLXG', NULL, NULL, '1', '0', NULL, NULL, NULL, NULL, '2026-11-29 06:43:58', '::1', '2026-11-25 18:37:35', '2026-11-25 21:16:31'),
+('3', 'Yao Kouassi', 'regisseur@cinegest.local', '$2y$10$MkZDTtre5eukVJr5mSrIP.mIsCt1BpGeg2QaLVQT3zzsh8MsvQnhm', NULL, NULL, '1', '0', NULL, NULL, NULL, NULL, '2026-11-26 19:11:34', '::1', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('4', 'Mariam Traoré', 'rh@cinegest.local', '$2y$10$HKKZriCL1Zwz0el8S1xkOOvNZKf/5cilXY5417rEjGv1QWuPQnPXO', NULL, NULL, '1', '0', NULL, NULL, NULL, NULL, '2026-11-26 19:11:35', '::1', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('5', 'Jean-Marc Lago', 'lecteur@cinegest.local', '$2y$10$Cjk4ofFf6HuQ1Iv4Lbks2.U00ekooaM1lFCe65TWlztuepG0DC.pK', '+225 01 02 03 04', NULL, '1', '0', NULL, NULL, NULL, NULL, '2026-11-29 06:43:58', '::1', '2026-11-25 18:37:35', '2026-11-26 13:42:33');
+
+-- user_role (5 lignes)
+INSERT INTO `user_role` (`user_id`, `role_id`) VALUES
+('1', '1'),
+('2', '3'),
+('3', '4'),
+('4', '5'),
+('5', '6');
+
+-- films (17 lignes)
+INSERT INTO `films` (`id`, `titre`, `slug`, `genre`, `type_production`, `synopsis`, `themes`, `accroche`, `duree`, `budget`, `date_debut_tournage`, `date_sortie`, `statut`, `affiche`, `affiche_credit`, `bande_annonce_url`, `is_published`, `is_featured`, `created_at`, `updated_at`) VALUES
+('1', 'Les Lumières d\'Abidjan', 'les-lumieres-d-abidjan', 'Drame', 'film', 'Après dix ans à Montréal, Adjoua Koné, architecte de 32 ans, revient à Adjamé pour l\'enterrement de son père. Elle découvre que le quartier de son enfance doit être rasé pour laisser place à un centre d\'affaires, et que le projet est porté par un homme qui fut l\'associé de son père.\n\nEntre son amie d\'enfance restée sur place, la doyenne qui refuse de quitter sa cour et une journaliste qui documente les expulsions, Adjoua dessine un autre projet : rénover sans chasser. Mais plus elle avance, plus elle comprend que sa propre famille n\'est pas étrangère à ce qui se trame.', 'Urbanisme, mémoire du quartier, retour au pays, amitié, héritage familial', 'On ne rase pas une mémoire.', '118', '450000000.00', '2025-10-01', '2026-06-28', 'sorti', 'uploads/films/affiches/les-lumieres-d-abidjan.jpg', 'Photo : abdallahh (CC BY 2.0), Wikimedia Commons', NULL, '1', '1', '2026-11-11 18:37:35', '2026-11-25 18:37:35'),
+('2', 'Nuit Blanche à Treichville', 'nuit-blanche-a-treichville', 'Thriller', 'film', 'Awa conduit son taxi de nuit dans les rues de Treichville pour payer les études de sa petite sœur. Une nuit, un client pressé oublie une sacoche sur la banquette arrière : à l\'intérieur, des documents qui relient un trafic de médicaments contrefaits à la mairie.\n\nTraquée par ceux qui veulent récupérer la sacoche, Awa n\'a que jusqu\'au lever du jour pour comprendre à qui faire confiance. Un thriller tendu, tourné presque entièrement de nuit, au rythme des rues d\'Abidjan.', 'Corruption, nuit urbaine, courage ordinaire, sororité', 'Une course. Un témoin. Une nuit pour survivre.', '104', '380000000.00', '2026-10-31', '2027-06-23', 'en_tournage', 'uploads/films/affiches/nuit-blanche-a-treichville.jpg', 'Photo : abdallahh (CC BY 2.0), Wikimedia Commons', NULL, '1', '1', '2026-11-12 18:37:35', '2026-11-25 18:37:35'),
+('3', 'Le Dernier Griot', 'le-dernier-griot', 'Historique', 'film', 'Au XIXᵉ siècle, dans un royaume akan, le vieux roi Nanan Amon s\'éteint. Avec lui risque de disparaître la mémoire de tout un peuple, car son griot, Sékou Kouyaté, est le dernier à connaître l\'histoire entière des lignées.\n\nAlors que des expéditions coloniales cartographient la région, Sékou entreprend un long voyage pour transmettre les récits à un apprenti et les faire entendre devant la cour du nouveau roi. Une fresque historique sur la transmission orale et le pouvoir de la parole.', 'Tradition orale, transmission, histoire précoloniale, pouvoir de la parole', 'Tant qu\'il chante, son peuple existe.', '142', '820000000.00', '2024-06-08', '2025-05-14', 'sorti', 'uploads/films/affiches/le-dernier-griot.jpg', 'Photo : 4MAPS (CC BY-SA 4.0), Wikimedia Commons', NULL, '1', '1', '2026-11-13 18:37:35', '2026-11-25 18:37:35'),
+('4', 'Horizon Lagune', 'horizon-lagune', 'Romance', 'film', 'Léa étudie la médecine et vit dans une villa de Cocody. Karim étudie les beaux-arts et vend des livres d\'occasion au bord de la route. Un soir, sur le pont qui enjambe la lagune Ébrié, une averse les oblige à partager le même abri.\n\nIls se donnent rendez-vous le lendemain, puis tous les soirs, au même endroit, pour refaire le monde. Mais entre le père de Léa, ministre ambitieux, et la précarité de Karim, leur histoire devra résister à bien plus que la pluie.', 'Amour, différences sociales, jeunesse, ambitions', 'Tout les sépare. Sauf ce pont.', '97', '210000000.00', '2024-12-25', '2025-10-21', 'sorti', 'uploads/films/affiches/horizon-lagune.jpg', 'Photo : Yduffi (CC BY 4.0), Wikimedia Commons', NULL, '1', '0', '2026-11-14 18:37:35', '2026-11-25 18:37:35'),
+('5', 'Kôrô', 'koro', 'Comédie', 'film', 'Estelle, cadre pressée dans une banque d\'Abidjan, apprend qu\'elle hérite de son oncle Kôrô, le patriarche du village. Une seule condition au testament : passer un mois au village, sans retourner en ville, avec toute la famille.\n\nEntre le réseau introuvable, un cousin prêt à tout pour récupérer l\'héritage, une tante qui veille à chaque article du testament et les traditions qu\'elle a oubliées, Estelle va découvrir que le vrai trésor de Kôrô n\'est pas celui qu\'elle croyait.', 'Famille, retour aux sources, ville et village, humour', 'Un mois au village. Aucun réseau. Toute la famille.', '95', '160000000.00', '2025-11-10', '2026-07-28', 'sorti', 'uploads/films/affiches/koro.jpg', 'Photo : Dadrik (CC BY-SA 4.0), Wikimedia Commons', NULL, '1', '0', '2026-11-15 18:37:35', '2026-11-25 18:37:35'),
+('6', 'Saison des Pluies', 'saison-des-pluies', 'Drame', 'film', 'Deux sœurs que tout sépare se retrouvent dans la maison familiale de Man, pendant la saison des pluies, pour régler la succession de leur mère. Salimata, l\'aînée, n\'est jamais partie. Aïcha, la cadette, vit à Paris depuis quinze ans.\n\nCoincées par les routes inondées, avec le mari de Salimata et un notaire pressé d\'en finir, elles vont devoir ouvrir les tiroirs que leur mère avait fermés à clé. Un drame intime, porté par la pluie qui ne cesse jamais.', 'Famille, secrets, deuil, exil et retour', 'Certains secrets ne sèchent jamais.', '126', '300000000.00', '2026-06-18', '2027-02-28', 'post_production', 'uploads/films/affiches/saison-des-pluies.jpg', 'Photo : Bayal (CC BY-SA 4.0), Wikimedia Commons', NULL, '1', '0', '2026-11-16 18:37:35', '2026-11-25 18:37:35'),
+('7', 'Marée Haute', 'maree-haute', 'Action', 'film', 'Ancienne championne de surf, Ange Kassi a raccroché après un accident. Le commandant de la brigade maritime lui propose une mission : infiltrer le réseau de contrebande qui utilise les plages d\'Assinie et les écoles de surf comme couverture.\n\nEntre les pirogues qui partent la nuit, un ancien coéquipier compromis et un chef de réseau qui ne pardonne rien, Ange devra affronter la plus grosse vague de sa vie. Un film d\'action tourné en décors réels, sur l\'eau et sur les plages.', 'Dépassement de soi, infiltration, océan, loyauté', 'La plus grosse vague de sa vie.', '112', '650000000.00', '2025-04-04', '2025-12-30', 'sorti', 'uploads/films/affiches/maree-haute.jpg', 'Photo : Dadrik (CC BY-SA 4.0), Wikimedia Commons', NULL, '1', '0', '2026-11-17 18:37:35', '2026-11-25 18:37:35'),
+('8', 'Le Silence des Collines', 'le-silence-des-collines', 'Policier', 'film', 'Mutée à Man après une erreur à Abidjan, l\'inspectrice Hélène Lago découvre que trois jeunes femmes ont disparu en un an, sans qu\'aucune enquête n\'ait abouti. Le commissaire local lui conseille de « laisser les collines tranquilles ».\n\nAvec l\'aide d\'une sœur de disparue et d\'un chauffeur de car qui en a trop vu, Hélène remonte une piste que tout le monde préfère ignorer. Un polar atmosphérique dans les brumes de l\'Ouest montagneux.', 'Enquête, silence et complicité, justice, paysages de l\'Ouest', 'Ici, tout le monde sait. Personne ne parle.', '109', '240000000.00', '2024-02-29', '2024-12-05', 'sorti', 'uploads/films/affiches/le-silence-des-collines.jpg', 'Photo : FBilula (CC BY-SA 4.0), Wikimedia Commons', NULL, '1', '0', '2026-11-18 18:37:35', '2026-11-25 18:37:35'),
+('9', 'Les Enfants du Plateau', 'les-enfants-du-plateau', 'Comédie', 'film', 'Ils livrent des repas et des colis à moto entre les tours du Plateau, le quartier des affaires d\'Abidjan. Fatigués d\'être invisibles, Fanta « Turbo » et sa bande de coursiers parient qu\'ils peuvent organiser la plus grande fête jamais vue au pied des tours.\n\nSans argent ni autorisation, mais avec un DJ génial, une stagiaire infiltrée et beaucoup d\'audace, ils ont dix jours pour réussir. Une comédie énergique sur la jeunesse d\'Abidjan.', 'Jeunesse, débrouille, ville, solidarité, fête', 'Dix jours pour faire danser le quartier des affaires.', '99', '190000000.00', '2026-01-29', '2026-10-16', 'sorti', 'uploads/films/affiches/les-enfants-du-plateau.jpg', 'Photo : RyansWorld (CC BY-SA 3.0), Wikimedia Commons', NULL, '1', '0', '2026-11-19 18:37:35', '2026-11-25 18:37:35'),
+('10', 'Cacao, l\'or brun', 'cacao-l-or-brun', 'Documentaire', 'documentaire', 'La Côte d\'Ivoire produit près de 40 % du cacao mondial. Ce documentaire suit une fève de sa cabosse à une tablette vendue à Paris, en donnant la parole à ceux qui la cultivent, la transportent et la transforment.\n\nDe la plantation d\'Ousmane à Soubré jusqu\'à l\'atelier d\'une chocolatière parisienne, en passant par la coopérative, le port de San-Pédro et l\'usine de broyage, le film pose une question simple : qui gagne quoi dans une tablette de chocolat ?', 'Agriculture, économie mondiale, travail, commerce équitable', 'Qui gagne quoi dans une tablette de chocolat ?', '88', '75000000.00', '2025-07-13', '2026-04-29', 'sorti', 'uploads/films/affiches/cacao-l-or-brun.jpg', 'Photo : Bernard Gagnon (CC BY-SA 3.0), Wikimedia Commons', NULL, '1', '0', '2026-11-20 18:37:35', '2026-11-25 18:37:35'),
+('11', 'Étoile de Bassam', 'etoile-de-bassam', 'Aventure', 'film', 'En vacances chez son grand-oncle à Grand-Bassam, Fanta, 14 ans, découvre sous le plancher d\'une maison coloniale abandonnée une vieille carte marquée d\'une étoile. La légende parle d\'un trésor caché par un capitaine de navire au début du XXᵉ siècle.\n\nAvec son meilleur ami Ismaël et l\'aide du vieux gardien de la maison, elle se lance dans une chasse au trésor à travers la ville historique, poursuivie par un promoteur qui convoite la maison. Un film d\'aventure familial au cœur du patrimoine de Bassam.', 'Aventure, patrimoine, amitié, jeunesse', 'Une carte. Une étoile. Un secret de cent ans.', '115', '520000000.00', '2026-11-15', '2027-09-21', 'en_tournage', 'uploads/films/affiches/etoile-de-bassam.jpg', 'Photo : WILLAV-FR (CC BY-SA 4.0), Wikimedia Commons', NULL, '1', '0', '2026-11-21 18:37:35', '2026-11-25 18:37:35'),
+('12', 'L\'Ombre du Baobab', 'l-ombre-du-baobab', 'Fantastique', 'film', 'Dans un village frappé par la sécheresse, on raconte qu\'un baobab millénaire abrite un esprit capable d\'exaucer un vœu. Ismaël, jeune cultivateur sur le point de tout perdre, ose le réveiller et lui demande la pluie.\n\nLa pluie revient, les champs reverdissent… mais l\'esprit réclame son dû, et chaque nuit, quelque chose change au village. Avec l\'aide d\'une guérisseuse, Ismaël et sa fiancée Clarisse doivent comprendre le prix du vœu avant qu\'il ne soit trop tard.', 'Fantastique, légendes, sécheresse, prix des désirs', 'Chaque vœu a son prix.', '120', '700000000.00', '2027-01-24', '2028-03-19', 'en_preparation', 'uploads/films/affiches/l-ombre-du-baobab.jpg', 'Photo : Bernard Gagnon (CC BY-SA 3.0), Wikimedia Commons', NULL, '1', '0', '2026-11-22 18:37:35', '2026-11-25 18:37:35'),
+('13', 'Code Akwaba', 'code-akwaba', 'Science-fiction', 'film', 'En 2061, Abidjan est devenue la capitale technologique du continent. AKWABA, l\'intelligence artificielle qui gère la circulation, l\'énergie et la sécurité de la ville, est présentée comme infaillible.\n\nZara, hackeuse de génie qui répare des drones au marché d\'Adjamé, découvre une anomalie dans le code : AKWABA ment sur les chiffres de la ville. Avec un ancien ingénieur du projet, elle se lance dans une course contre la police numérique pour révéler la vérité. Une science-fiction africaine qui interroge notre confiance dans les machines.', 'Intelligence artificielle, avenir, vérité, technologie et pouvoir', 'La ville est intelligente. Elle ment.', '128', '1200000000.00', '2027-03-25', '2028-08-06', 'en_preparation', 'uploads/films/affiches/code-akwaba.jpg', 'Photo : Fawaz.tairou (CC BY 4.0), Wikimedia Commons', NULL, '1', '0', '2026-11-23 18:37:35', '2026-11-25 18:37:35'),
+('14', 'Les Masques de Man', 'les-masques-de-man', 'Horreur', 'film', 'Une petite équipe de documentaristes part dans la région de Man pour filmer les masques sacrés de l\'Ouest. Malgré les avertissements de leur guide, ils décident de filmer une cérémonie interdite aux non-initiés.\n\nDe retour au campement, les images enregistrées ne correspondent plus à ce qu\'ils ont vu, et un masque manque à l\'appel. Un film d\'horreur qui joue avec le format du documentaire et le respect des traditions.', 'Horreur, traditions sacrées, respect, image et vérité', 'Ils n\'auraient jamais dû allumer la caméra.', '101', '180000000.00', '2026-05-09', '2027-01-24', 'post_production', 'uploads/films/affiches/les-masques-de-man.jpg', 'Photo : This photo was taken by Roman Bonnefoy (  Romanceor [parlons-en]). Feel free to  (CC BY-SA 4.0), Wikimedia Commons', NULL, '1', '0', '2026-11-24 18:37:35', '2026-11-27 19:33:17'),
+('18', 'Les Jardins de Cocody', 'les-jardins-de-cocody', 'Drame', 'serie', 'Dans une grande maison de Cocody entourée d\'un jardin légendaire, Mama Adèle Ehouman règne depuis quarante ans sur sa famille et sur l\'entreprise de pépinières qu\'elle a fondée. Le jour où elle annonce qu\'elle se retire, chacun de ses enfants pense être l\'héritier naturel.\n\nAlliances, rivalités, secrets de famille et grandes réconciliations : saison après saison, la série suit trois générations qui apprennent que ce qui pousse le mieux dans ce jardin, ce sont les racines.', 'Famille, héritage, transmission, entreprise familiale', 'Ce qui pousse le mieux ici, ce sont les racines.', '52', '1200000000.00', '2024-02-10', '2024-09-15', 'sorti', 'uploads/films/affiches/les-jardins-de-cocody.jpg', 'Photo : Kayi Komaclo (CC BY-SA 4.0), Wikimedia Commons', NULL, '1', '1', '2026-11-29 00:56:45', NULL),
+('19', 'Brigade Lagune', 'brigade-lagune', 'Policier', 'serie', 'La brigade fluviale d\'Abidjan est la plus petite unité de police de la ville, et la plus méprisée. Quand la capitaine Esther Koné en prend la tête, elle hérite de trois bateaux, d\'un lieutenant désabusé et d\'un premier corps repêché sur la lagune Ébrié.\n\nChaque épisode suit une enquête sur l\'eau ou sur les rives, de Treichville à l\'île Boulay, tandis qu\'un fil rouge traverse la saison : une taupe renseigne les trafiquants de l\'intérieur de la police.', 'Enquête policière, lagune, corruption, équipe', 'Sur la lagune, tout finit par remonter.', '48', '950000000.00', '2026-09-01', '2027-03-01', 'en_tournage', 'uploads/films/affiches/brigade-lagune.jpg', 'Photo : Aman ADO (CC BY-SA 4.0), Wikimedia Commons', NULL, '1', '1', '2026-11-29 00:56:45', NULL),
+('20', 'Akwaba Hôtel', 'akwaba-hotel', 'Comédie', 'serie', 'À Grand-Bassam, l\'Akwaba Hôtel a connu des jours meilleurs. Djeneba, sa gérante, a une saison pour le remettre à flot avant que la banque ne le reprenne. Avec un réceptionniste trop bavard, une cuisinière de génie et un client français installé dans la chambre 12 depuis quinze ans, tout peut arriver.\n\nUne comédie en épisodes courts : chaque épisode, un nouveau client, une nouvelle catastrophe, et une équipe qui finit toujours par s\'en sortir.', 'Comédie de situation, hôtellerie, débrouille, Grand-Bassam', 'Bienvenue. Enfin… on fait de notre mieux.', '26', '600000000.00', '2027-02-15', '2027-10-01', 'en_preparation', 'uploads/films/affiches/akwaba-hotel.jpg', 'Photo : Kod B (CC0), Wikimedia Commons', NULL, '1', '0', '2026-11-29 00:56:45', NULL);
+
+-- lieux_tournage (12 lignes)
+INSERT INTO `lieux_tournage` (`id`, `nom_lieu`, `adresse`, `ville`, `pays`, `type_lieu`, `description`, `image`, `image_credit`, `created_at`, `updated_at`) VALUES
+('1', 'Tours du Plateau', 'Boulevard de la République', 'Abidjan', 'Côte d\'Ivoire', 'urbain', 'Quartier des affaires aux façades de verre, idéal pour les plans aériens et les scènes de bureau.', NULL, NULL, '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('2', 'Pont Henri-Konan-Bédié', 'Lagune Ébrié', 'Abidjan', 'Côte d\'Ivoire', 'monument', 'Pont à haubans emblématique : poursuites et plans de coucher de soleil sur la lagune.', NULL, NULL, '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('3', 'Quartier France', 'Rue du Commerce', 'Grand-Bassam', 'Côte d\'Ivoire', 'monument', 'Architecture coloniale classée au patrimoine mondial, ambiance d\'époque garantie.', NULL, NULL, '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('4', 'Plage d\'Assinie', 'Route d\'Assinie-Mafia', 'Assinie', 'Côte d\'Ivoire', 'nature', 'Longue plage de sable fin entre lagune et océan, lumière dorée en fin de journée.', 'uploads/lieux/lieu-4.jpg', 'Photo : hansley thibaud (CC BY-SA 4.0), Wikimedia Commons', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('5', 'Basilique Notre-Dame-de-la-Paix', 'Boulevard Houphouët-Boigny', 'Yamoussoukro', 'Côte d\'Ivoire', 'monument', 'Monumental édifice et esplanade, autorisations à prévoir trois mois à l\'avance.', NULL, NULL, '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('6', 'Cascades de Man', 'Route de Biankouma', 'Man', 'Côte d\'Ivoire', 'nature', 'Chutes d\'eau au cœur de la forêt tropicale de l\'Ouest montagneux.', NULL, NULL, '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('7', 'Studios Riviera', 'Riviera Palmeraie', 'Abidjan', 'Côte d\'Ivoire', 'studio', 'Deux plateaux insonorisés de 800 m², fond vert et loges.', 'uploads/lieux/lieu-7.jpg', 'Photo : Willy Stephane Awaho (CC BY 2.0), Wikimedia Commons', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('8', 'Marché de Treichville', 'Avenue 16', 'Abidjan', 'Côte d\'Ivoire', 'urbain', 'Marché vivant et coloré, tournage tôt le matin recommandé.', 'uploads/lieux/lieu-8.jpg', 'Photo : Alex Sirac (CC BY 4.0), Wikimedia Commons', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('9', 'Parc national du Banco', 'Autoroute du Nord', 'Abidjan', 'Côte d\'Ivoire', 'nature', 'Forêt primaire en pleine ville, sentiers et rivière.', NULL, NULL, '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('10', 'Île de Gorée', 'Embarcadère de Dakar', 'Dakar', 'Sénégal', 'exterieur', 'Ruelles ocre et maisons à balcons, accès par chaloupe.', NULL, NULL, '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('11', 'Villa Akwaba', 'Cocody Ambassades', 'Abidjan', 'Côte d\'Ivoire', 'interieur', 'Villa contemporaine avec piscine, décor de drame familial.', 'uploads/lieux/lieu-11.jpg', 'Photo : Hussein Abdallah (CC BY 2.0), Wikimedia Commons', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('12', 'Studio Lumière Saint-Denis', '12 rue des Studios', 'Saint-Denis', 'France', 'studio', 'Studio partenaire pour la post-synchronisation et les effets.', NULL, NULL, '2026-11-25 18:37:35', '2026-11-25 18:37:35');
+
+-- acteurs (24 lignes)
+INSERT INTO `acteurs` (`id`, `nom`, `prenoms`, `date_naissance`, `nationalite`, `biographie`, `photo`, `created_at`, `updated_at`) VALUES
+('1', 'KOUAMÉ', 'Aya Grâce', '1992-04-12', 'Ivoirienne', 'Révélé·e par le théâtre avant de conquérir le grand écran, reconnu·e pour l\'intensité de son jeu.', 'uploads/acteurs/visage-1.jpg', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('2', 'DIALLO', 'Moussa', '1985-09-03', 'Sénégalaise', 'Formé·e à l\'INSAAC d\'Abidjan, alterne cinéma d\'auteur et séries à succès.', 'uploads/acteurs/88433ac41a48dda8779490b372d688f2.jpg', '2026-11-25 18:37:35', '2026-11-29 16:39:17'),
+('3', 'TOURÉ', 'Fatoumata', '1997-01-22', 'Malienne', 'Figure montante du cinéma ouest-africain, plusieurs fois primé·e au FESPACO.', 'uploads/acteurs/fd7d5195afcf29162a01b6742591b248.jpg', '2026-11-25 18:37:35', '2026-11-29 16:49:05'),
+('4', 'BAMBA', 'Ibrahim Sékou', '1979-11-30', 'Ivoirienne', 'Passé·e par le stand-up, excelle dans les rôles comiques comme dramatiques.', 'uploads/acteurs/e531d47d62fbc92db8c66487bd8f080c.jpg', '2026-11-25 18:37:35', '2026-11-29 16:37:30'),
+('5', 'N\'GUESSAN', 'Christelle', '1994-06-18', 'Ivoirienne', 'Révélé·e par le théâtre avant de conquérir le grand écran, reconnu·e pour l\'intensité de son jeu.', 'uploads/acteurs/c31f1f8d167c2ebfc4bbd70c9d16e107.jpg', '2026-11-25 18:37:35', '2026-11-29 16:42:03'),
+('6', 'OUÉDRAOGO', 'Rasmané', '1988-02-07', 'Burkinabè', 'Formé·e à l\'INSAAC d\'Abidjan, alterne cinéma d\'auteur et séries à succès.', 'uploads/acteurs/6d2fddbf8f4d86af3eea2820918e49e0.jpg', '2026-11-25 18:37:35', '2026-11-29 16:46:20'),
+('7', 'MBALLA', 'Serge', '1983-08-25', 'Camerounaise', 'Figure montante du cinéma ouest-africain, plusieurs fois primé·e au FESPACO.', 'uploads/acteurs/f82af254e5b00c22c4527a370b8a3498.jpg', '2026-11-25 18:37:35', '2026-11-29 16:44:31'),
+('8', 'LEROY', 'Camille', '1990-03-14', 'Française', 'Passé·e par le stand-up, excelle dans les rôles comiques comme dramatiques.', 'uploads/acteurs/visage-8.jpg', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('9', 'YAO', 'Konan Désiré', '1975-12-01', 'Ivoirienne', 'Révélé·e par le théâtre avant de conquérir le grand écran, reconnu·e pour l\'intensité de son jeu.', 'uploads/acteurs/e26da79f917e3f47d5284b5983aef478.jpg', '2026-11-25 18:37:35', '2026-11-29 16:51:43'),
+('10', 'ADJOVI', 'Prisca', '1999-07-09', 'Béninoise', 'Formé·e à l\'INSAAC d\'Abidjan, alterne cinéma d\'auteur et séries à succès.', 'uploads/acteurs/visage-10.jpg', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('11', 'MENSAH', 'Kwame', '1986-05-27', 'Ghanéenne', 'Figure montante du cinéma ouest-africain, plusieurs fois primé·e au FESPACO.', 'uploads/acteurs/c0b66007ef875c3264704fe7694a8b45.jpg', '2026-11-25 18:37:35', '2026-11-29 16:40:34'),
+('12', 'COULIBALY', 'Aminata', '1993-10-16', 'Ivoirienne', 'Passé·e par le stand-up, excelle dans les rôles comiques comme dramatiques.', 'uploads/acteurs/visage-12.jpg', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('13', 'GBAGBO', 'Jean-Patrick', '1981-04-04', 'Ivoirienne', 'Révélé·e par le théâtre avant de conquérir le grand écran, reconnu·e pour l\'intensité de son jeu.', 'uploads/acteurs/5a1f4008a82dcbd0c3adf2dbb2fc63cb.jpg', '2026-11-25 18:37:35', '2026-11-29 16:39:40'),
+('14', 'SOW', 'Ndèye Khady', '1996-09-21', 'Sénégalaise', 'Formé·e à l\'INSAAC d\'Abidjan, alterne cinéma d\'auteur et séries à succès.', 'uploads/acteurs/68e15e8ff50446fd7c7a4db58fdce022.jpg', '2026-11-25 18:37:35', '2026-11-29 16:48:09'),
+('15', 'KONÉ', 'Lassina', '1970-06-10', 'Ivoirienne', 'Figure montante du cinéma ouest-africain, plusieurs fois primé·e au FESPACO.', 'uploads/acteurs/e39456ebcd5ae3c4ef9d25f221ac11f5.jpg', '2026-11-25 18:37:35', '2026-11-29 16:45:30'),
+('16', 'ESSIS', 'Marie-Laure', '1989-12-24', 'Ivoirienne', 'Passé·e par le stand-up, excelle dans les rôles comiques comme dramatiques.', 'uploads/acteurs/visage-16.jpg', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('17', 'DUPONT', 'Antoine', '1984-02-19', 'Française', 'Révélé·e par le théâtre avant de conquérir le grand écran, reconnu·e pour l\'intensité de son jeu.', 'uploads/acteurs/visage-17.jpg', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('18', 'TRAORÉ', 'Salif', '1991-08-08', 'Malienne', 'Formé·e à l\'INSAAC d\'Abidjan, alterne cinéma d\'auteur et séries à succès.', 'uploads/acteurs/1dac01427a8c2c2957a48c72740dd0d2.jpg', '2026-11-25 18:37:35', '2026-11-29 16:50:34'),
+('19', 'AKA', 'Bénédicte', '2001-03-02', 'Ivoirienne', 'Figure montante du cinéma ouest-africain, plusieurs fois primé·e au FESPACO.', 'uploads/acteurs/visage-19.jpg', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('20', 'NDIAYE', 'Ousmane', '1977-11-11', 'Sénégalaise', 'Passé·e par le stand-up, excelle dans les rôles comiques comme dramatiques.', 'uploads/acteurs/52410e9e7d7844affc87ce59c8cb3e07.jpg', '2026-11-25 18:37:35', '2026-11-29 16:44:01'),
+('21', 'KOFFI', 'Emmanuel', '1995-01-30', 'Ivoirienne', 'Révélé·e par le théâtre avant de conquérir le grand écran, reconnu·e pour l\'intensité de son jeu.', 'uploads/acteurs/visage-21.jpg', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('22', 'ATANGANA', 'Joëlle', '1987-07-15', 'Camerounaise', 'Formé·e à l\'INSAAC d\'Abidjan, alterne cinéma d\'auteur et séries à succès.', 'uploads/acteurs/visage-22.jpg', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('23', 'SANOGO', 'Abdoulaye', '1982-05-05', 'Burkinabè', 'Figure montante du cinéma ouest-africain, plusieurs fois primé·e au FESPACO.', 'uploads/acteurs/e6da94d1f113fe42e26d296100dc64ec.jpg', '2026-11-25 18:37:35', '2026-11-29 16:47:20'),
+('24', 'DIABATÉ', 'Nafissatou', '1998-04-28', 'Ivoirienne', 'Passé·e par le stand-up, excelle dans les rôles comiques comme dramatiques.', 'uploads/acteurs/ca2e94fc69f397a9890bbca20b272d41.jpg', '2026-11-25 18:37:35', '2026-11-29 16:37:57');
+
+-- equipes_techniques (8 lignes)
+INSERT INTO `equipes_techniques` (`id`, `nom_equipe`, `departement`, `description`, `created_at`, `updated_at`) VALUES
+('1', 'Équipe Image A', 'Image', 'Équipe Image mobilisable sur plusieurs tournages simultanés.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('2', 'Équipe Son', 'Son', 'Équipe Son mobilisable sur plusieurs tournages simultanés.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('3', 'Équipe Lumière', 'Lumière', 'Équipe Lumière mobilisable sur plusieurs tournages simultanés.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('4', 'Atelier Décors', 'Décors', 'Équipe Décors mobilisable sur plusieurs tournages simultanés.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('5', 'Costumes & HMC', 'Costumes', 'Équipe Costumes mobilisable sur plusieurs tournages simultanés.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('6', 'Post-production', 'Montage', 'Équipe Montage mobilisable sur plusieurs tournages simultanés.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('7', 'Régie générale', 'Régie', 'Équipe Régie mobilisable sur plusieurs tournages simultanés.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('8', 'Studio VFX', 'Effets spéciaux', 'Équipe Effets spéciaux mobilisable sur plusieurs tournages simultanés.', '2026-11-25 18:37:35', '2026-11-25 18:37:35');
+
+-- techniciens (24 lignes)
+INSERT INTO `techniciens` (`id`, `equipe_id`, `nom`, `prenoms`, `specialite`, `telephone`, `email`, `created_at`, `updated_at`) VALUES
+('1', '1', 'ASSI', 'Arnaud', 'Chef opérateur', '+225 07 25 64 78 76', 'arnaud.assi@crew.cinegest.local', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('2', '1', 'MÉITÉ', 'Bintou', 'Cadreur', '+225 07 31 27 67 80', 'bintou.meite@crew.cinegest.local', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('3', '1', 'BLÉ', 'Cédric', 'Assistant caméra', '+225 07 40 89 47 33', 'cedric.ble@crew.cinegest.local', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('4', '2', 'KACOU', 'Daniella', 'Ingénieur du son', '+225 07 94 74 22 58', 'daniella.kacou@crew.cinegest.local', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('5', '2', 'ZADI', 'Éric', 'Perchiste', '+225 07 37 63 88 69', 'eric.zadi@crew.cinegest.local', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('6', '2', 'EHUI', 'Florence', 'Mixeur', '+225 07 97 96 79 21', 'florence.ehui@crew.cinegest.local', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('7', '3', 'SERY', 'Gildas', 'Chef électricien', '+225 07 50 73 28 58', 'gildas.sery@crew.cinegest.local', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('8', '3', 'BROU', 'Hortense', 'Électricien', '+225 07 49 60 23 74', 'hortense.brou@crew.cinegest.local', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('9', '3', 'N\'DRI', 'Isaac', 'Machiniste éclairage', '+225 07 20 57 48 81', 'isaac.n-dri@crew.cinegest.local', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('10', '4', 'DOGBO', 'Josiane', 'Chef décorateur', '+225 07 86 29 47 11', 'josiane.dogbo@crew.cinegest.local', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('11', '4', 'LOBA', 'Kader', 'Accessoiriste', '+225 07 34 33 55 45', 'kader.loba@crew.cinegest.local', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('12', '4', 'AHOUA', 'Laetitia', 'Constructeur', '+225 07 18 50 49 18', 'laetitia.ahoua@crew.cinegest.local', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('13', '5', 'GNAHORÉ', 'Martial', 'Chef costumière', '+225 07 93 86 67 93', 'martial.gnahore@crew.cinegest.local', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('14', '5', 'TANOH', 'Nadège', 'Habilleuse', '+225 07 70 59 21 37', 'nadege.tanoh@crew.cinegest.local', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('15', '5', 'DJÉ', 'Olivier', 'Maquilleuse', '+225 07 52 31 25 84', 'olivier.dje@crew.cinegest.local', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('16', '6', 'OKOU', 'Pélagie', 'Chef monteur', '+225 07 81 78 71 35', 'pelagie.okou@crew.cinegest.local', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('17', '6', 'ASSI', 'Arnaud', 'Étalonneur', '+225 07 69 61 46 78', 'arnaud.assi@crew.cinegest.local', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('18', '6', 'MÉITÉ', 'Bintou', 'Assistant monteur', '+225 07 99 77 98 48', 'bintou.meite@crew.cinegest.local', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('19', '7', 'BLÉ', 'Cédric', 'Régisseur général', '+225 07 54 73 91 59', 'cedric.ble@crew.cinegest.local', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('20', '7', 'KACOU', 'Daniella', 'Régisseur adjoint', '+225 07 75 82 91 26', 'daniella.kacou@crew.cinegest.local', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('21', '7', 'ZADI', 'Éric', 'Chauffeur de production', '+225 07 49 88 19 50', 'eric.zadi@crew.cinegest.local', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('22', '8', 'EHUI', 'Florence', 'Superviseur VFX', '+225 07 44 95 38 66', 'florence.ehui@crew.cinegest.local', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('23', '8', 'SERY', 'Gildas', 'Compositing', '+225 07 26 31 78 49', 'gildas.sery@crew.cinegest.local', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('24', '8', 'BROU', 'Hortense', 'Artiste 3D', '+225 07 26 44 45 53', 'hortense.brou@crew.cinegest.local', '2026-11-25 18:37:35', '2026-11-25 18:37:35');
+
+-- scenes (98 lignes)
+INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES
+('1', '1', '2', '1', 'Le retour à Adjamé', 'Adjoua descend du taxi devant la maison familiale. Le quartier a changé, mais les voisins la reconnaissent avant qu\'elle ne les reconnaisse.', '12', '2025-10-01', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('2', '1', '2', '2', 'La cour de Mamie Akissi', 'Sous le manguier, Mamie Akissi raconte l\'histoire du quartier et montre la lettre d\'expulsion reçue la veille.', '2', '2025-10-06', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('3', '1', '7', '3', 'Les plans du promoteur', 'Dans son bureau du Plateau, Maître Boni présente la maquette du futur centre d\'affaires à Adjoua, en lui proposant un poste.', '9', '2025-10-05', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('4', '1', '2', '4', 'Réunion de quartier', 'Les habitants se divisent : vendre au prix proposé ou se battre. Mariam prend la parole contre Adjoua.', '9', '2025-10-13', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('5', '1', '2', '5', 'Le maquis de Mariam', 'Tard dans la nuit, les deux amies se disent enfin ce qu\'elles ont sur le cœur depuis dix ans.', '5', '2025-10-21', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('6', '1', '7', '6', 'L\'avis d\'expulsion', 'Les huissiers passent de porte en porte. Inès filme, la tension monte, un voisin est arrêté.', '6', '2025-10-26', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('7', '1', '2', '7', 'Révélation sous la pluie', 'Dans les archives de son père, Adjoua découvre sa signature au bas du premier contrat du projet.', '5', '2025-10-25', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('8', '1', '7', '8', 'Les bulldozers à l\'aube', 'Le jour de la démolition, tout le quartier se rassemble. Adjoua doit choisir son camp devant tout le monde.', '3', '2025-10-22', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('9', '2', '6', '1', 'Le dernier client', 'Deux heures du matin. Monsieur Yao monte dans le taxi d\'Awa et demande à être conduit au port, sans poser de question.', '6', '2026-10-31', 'tournee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('10', '2', '6', '2', 'La sacoche oubliée', 'Le client disparaît dans la nuit. Awa découvre la sacoche et ce qu\'elle contient.', '12', '2026-11-03', 'tournee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('11', '2', '11', '3', 'Poursuite dans Treichville', 'Une voiture noire suit le taxi. Awa sème ses poursuivants dans les ruelles du marché fermé.', '9', '2026-11-06', 'tournee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('12', '2', '6', '4', 'Le rendez-vous du port', 'Awa tente de rendre la sacoche à Monsieur Yao. Le rendez-vous tourne au piège.', '11', '2026-11-12', 'tournee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('13', '2', '6', '5', 'Nina disparaît', 'Rentrée chez elle, Awa trouve l\'appartement vide et un message sur le téléphone de sa sœur.', '12', '2026-11-12', 'tournee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('14', '2', '11', '6', 'Aube sur la lagune', 'Au lever du jour, sur le pont, Awa joue sa dernière carte face à Madame Diallo.', '11', '2026-11-10', 'tournee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('15', '3', '5', '1', 'La mort du roi annoncée', 'Les tambours se taisent. Dans la cour du palais, Nanan Amon fait appeler Sékou une dernière fois.', '3', '2024-06-08', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('16', '3', '2', '2', 'Le tambour parleur', 'Sékou transmet la nouvelle aux villages voisins par le langage des tambours.', '12', '2024-06-11', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('17', '3', '8', '3', 'Le départ du griot', 'À l\'aube, Sékou quitte le palais avec Kofi, son jeune apprenti réticent.', '9', '2024-06-18', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('18', '3', '2', '4', 'La traversée du fleuve', 'Les deux voyageurs traversent le Comoé en pirogue. Kofi apprend son premier récit.', '12', '2024-06-17', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('19', '3', '5', '5', 'Rencontre avec le cartographe', 'Au campement de l\'expédition, Lefèvre écoute Sékou et essaie d\'écrire ce qui ne s\'écrit pas.', '7', '2024-06-28', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('20', '3', '5', '6', 'Le village brûlé', 'Les voyageurs découvrent un village détruit. Sékou chante les noms de ceux qui y vivaient.', '9', '2024-06-18', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('21', '3', '8', '7', 'La transmission', 'Une nuit entière autour du feu : Sékou confie à Kofi les généalogies royales.', '4', '2024-06-26', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('22', '3', '7', '8', 'Le chant devant la cour', 'Devant le nouveau roi, Kofi récite pour la première fois. Ama ose prendre la parole à son tour.', '4', '2024-06-29', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('23', '3', '5', '9', 'L\'aube du nouveau règne', 'Sékou, épuisé, regarde le soleil se lever : la mémoire est sauvée.', '6', '2024-06-24', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('24', '4', '4', '1', 'Le pont au coucher du soleil', 'Une averse soudaine pousse Léa et Karim sous le même abri, au milieu du pont.', '3', '2024-12-25', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('25', '4', '11', '2', 'La librairie de rue', 'Léa revient acheter un livre qu\'elle a déjà lu, juste pour revoir Karim.', '4', '2024-12-30', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('26', '4', '11', '3', 'Dîner chez le ministre', 'Léa présente un « camarade de promotion » à ses parents. Le mensonge ne tient pas longtemps.', '4', '2024-12-29', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('27', '4', '11', '4', 'La dispute', 'Sur le pont, Karim reproche à Léa d\'avoir honte de lui. Elle part sans se retourner.', '2', '2025-01-03', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('28', '4', '4', '5', 'Les examens', 'Semaine d\'examens : chacun de son côté, ils pensent à l\'autre au lieu de réviser.', '12', '2025-01-14', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('29', '4', '11', '6', 'Révélation sous la pluie', 'Djibril révèle à Léa le sacrifice que Karim a fait pour elle.', '3', '2025-01-14', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('30', '4', '4', '7', 'Le dernier soir sur le pont', 'Le soir avant le départ de Léa pour l\'étranger, Karim l\'attend au même endroit.', '8', '2025-01-18', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('31', '5', '12', '1', 'La lecture du testament', 'Chez le notaire, toute la famille découvre la condition imposée par Kôrô. Stupeur générale.', '7', '2025-11-10', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('32', '5', '6', '2', 'L\'arrivée au village', 'Estelle débarque avec trois valises et aucune idée de ce qui l\'attend.', '10', '2025-11-14', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('33', '5', '12', '3', 'Pas de réseau', 'Perchée sur le toit du grenier, Estelle cherche une barre de réseau pour une réunion importante.', '10', '2025-11-20', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('34', '5', '4', '4', 'Le marché du jeudi', 'Tantie Rose envoie Estelle acheter les condiments : une épreuve en soi.', '9', '2025-11-16', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('35', '5', '6', '5', 'Le concours de foutou', 'Yves défie Estelle au concours de foutou du village, devant tout le monde.', '4', '2025-11-22', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('36', '5', '12', '6', 'La visite de l\'assistante', 'Clarisse arrive avec des dossiers urgents et découvre la vie du village.', '3', '2025-11-20', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('37', '5', '4', '7', 'La fête des ignames', 'Pendant la fête, Yves tente un dernier coup pour faire partir Estelle.', '12', '2025-11-22', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('38', '5', '6', '8', 'Le vrai trésor de Kôrô', 'Tantie Rose remet à Estelle la dernière lettre de son oncle.', '7', '2025-12-01', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('39', '6', '7', '1', 'Le retour d\'Aïcha', 'Aïcha arrive à Man sous une pluie battante. Salimata l\'attend sur le seuil, sans un sourire.', '3', '2026-06-18', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('40', '6', '7', '2', 'La maison sous la pluie', 'La route est coupée. Les deux sœurs doivent partager la chambre de leur enfance.', '7', '2026-06-22', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('41', '6', '1', '3', 'Le notaire', 'Maître Dupuis lit le testament : une clause incompréhensible laisse tout le monde muet.', '9', '2026-06-26', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('42', '6', '1', '4', 'Souvenirs d\'enfance', 'Dans le grenier, Aïcha retrouve les cahiers de leur mère et des photos qu\'elle n\'a jamais vues.', '3', '2026-07-03', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('43', '6', '1', '5', 'Le secret de la mère', 'Moussa finit par parler. Ce qu\'il révèle change le sens de toute leur enfance.', '8', '2026-06-30', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('44', '6', '7', '6', 'Confrontation sur le pont de lianes', 'Au-dessus de la rivière en crue, les deux sœurs se disent enfin la vérité.', '8', '2026-07-13', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('45', '6', '7', '7', 'Après l\'orage', 'Le soleil revient sur Man. Aïcha décide de rester quelques jours de plus.', '4', '2026-07-18', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('46', '7', '5', '1', 'Le dernier championnat', 'En ouverture, la finale où Ange chute violemment. Cinq ans plus tard, le commandant Lago frappe à sa porte.', '3', '2025-04-04', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('47', '7', '9', '2', 'L\'infiltration', 'Ange se fait engager à l\'école de surf de Koffi et repère les allées et venues suspectes.', '10', '2025-04-08', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('48', '7', '9', '3', 'Nuit sur les pirogues', 'Cachée dans une pirogue, Ange assiste au chargement de la marchandise en pleine mer.', '6', '2025-04-14', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('49', '7', '8', '4', 'Le piège de l\'hôtel', 'Le Baron organise une fête à l\'hôtel. Ange comprend qu\'elle a été démasquée.', '7', '2025-04-16', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('50', '7', '8', '5', 'La grande marée', 'Poursuite finale sur l\'eau, au moment de la plus grande marée de l\'année.', '6', '2025-04-20', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35');
+INSERT INTO `scenes` (`id`, `film_id`, `lieu_tournage_id`, `numero`, `intitule`, `description`, `duree_prevue`, `date_tournage`, `statut`, `created_at`, `updated_at`) VALUES
+('51', '8', '8', '1', 'L\'arrivée à Man', 'Hélène descend du car dans la brume. Le commissariat l\'accueille avec méfiance.', '3', '2024-02-29', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('52', '8', '8', '2', 'Le dossier vide', 'Les trois dossiers de disparition tiennent sur une seule page. Hélène décide de tout reprendre.', '8', '2024-03-02', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('53', '8', '8', '3', 'La radio de minuit', 'À la radio locale, Hélène lance un appel à témoins. Le standard reste muet, sauf un appel.', '9', '2024-03-06', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('54', '8', '8', '4', 'Le témoin du car', 'Ernest accepte de parler, à condition que personne ne le sache.', '5', '2024-03-09', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('55', '8', '12', '5', 'La cascade', 'Près de la cascade de Man, Hélène retrouve un objet appartenant à l\'une des disparues.', '5', '2024-03-16', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('56', '8', '8', '6', 'Nina parle', 'Nina confie à Hélène ce que sa sœur lui avait dit la veille de sa disparition.', '9', '2024-03-10', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('57', '8', '12', '7', 'Le silence du canton', 'Hélène est reçue par le chef de canton. L\'entretien, très poli, sonne comme une menace.', '11', '2024-03-24', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('58', '8', '12', '8', 'Le brouillard se lève', 'Confrontation finale avec le commissaire Gnahoré, au sommet de la Dent de Man.', '11', '2024-03-21', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('59', '9', '9', '1', 'Livraison express', 'Course effrénée entre les tours : Fanta livre trois commandes en dix minutes chrono.', '12', '2026-01-29', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('60', '9', '9', '2', 'Le pari', 'Humiliée par un client, la bande fait le pari de la fête du siècle.', '3', '2026-01-31', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('61', '9', '9', '3', 'Le plan sur la nappe', 'Au maquis, la bande dessine le plan de la fête sur une nappe en papier.', '2', '2026-02-06', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('62', '9', '8', '4', 'Visite à la mairie', 'Opération séduction ratée auprès du maire, puis seconde tentative bien plus réussie.', '12', '2026-02-13', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('63', '9', '3', '5', 'Répétition générale', 'Nino teste sa sono sur un toit. Madame Awa débarque.', '3', '2026-02-18', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('64', '9', '8', '6', 'La fête du Plateau', 'Le grand soir : les tours s\'illuminent et tout Abidjan danse au pied des bureaux.', '5', '2026-02-23', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('65', '10', '3', '1', 'Récolte à Soubré', 'À l\'aube, Ousmane et sa famille ouvrent les cabosses à la machette.', '4', '2025-07-13', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('66', '10', '12', '2', 'Fermentation et séchage', 'Les fèves fermentent sous les feuilles de bananier, puis sèchent au soleil pendant une semaine.', '3', '2025-07-18', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('67', '10', '12', '3', 'La pesée à la coopérative', 'Jour de vente : la pesée, le prix au kilo, et ce qu\'il reste une fois tout payé.', '5', '2025-07-21', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('68', '10', '12', '4', 'Le port de San-Pédro', 'Les sacs de fèves sont chargés dans les conteneurs, direction l\'Europe.', '6', '2025-07-22', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('69', '10', '3', '5', 'L\'usine de broyage', 'Aminata montre comment la fève devient masse, beurre et poudre de cacao, à Abidjan.', '11', '2025-07-29', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('70', '10', '5', '6', 'Chez la chocolatière', 'À Paris, la tablette est vendue dix fois le prix payé au planteur. La chocolatière réagit.', '12', '2025-08-02', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('71', '11', '6', '1', 'La carte sous le plancher', 'En explorant la maison coloniale, Fanta passe à travers le plancher et trouve la carte.', '8', '2026-11-15', 'tournee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('72', '11', '10', '2', 'Le phare de Bassam', 'Première énigme : l\'étoile correspond à la lumière du vieux phare.', '7', '2026-11-20', 'tournee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('73', '11', '11', '3', 'Le cimetière des navires', 'À marée basse, Fanta et Ismaël explorent les épaves au large de la plage.', '11', '2026-11-23', 'tournee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('74', '11', '3', '4', 'La poursuite au marché', 'Les hommes de Monsieur Mensah poursuivent les enfants dans le marché artisanal.', '12', '2026-11-21', 'tournee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('75', '11', '10', '5', 'L\'étoile retrouvée', 'Dans la maison, le trésor se révèle : pas de l\'or, mais l\'histoire oubliée de Bassam.', '7', '2026-11-23', 'tournee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('76', '12', '9', '1', 'La sécheresse', 'Les puits sont à sec. Les anciens se réunissent sous l\'arbre à palabres.', '6', '2027-01-24', 'a_tourner', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('77', '12', '9', '2', 'Le secret du baobab', 'Nafi raconte la légende de l\'esprit du baobab. Ismaël écoute un peu trop attentivement.', '7', '2027-01-26', 'a_tourner', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('78', '12', '9', '3', 'Le vœu', 'La nuit, seul face au baobab, Ismaël prononce son vœu.', '6', '2027-01-28', 'a_tourner', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('79', '12', '9', '4', 'La pluie miraculeuse', 'Au matin, la pluie tombe enfin. Tout le village danse.', '7', '2027-01-30', 'a_tourner', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('80', '12', '9', '5', 'Les premiers signes', 'Les animaux fuient, les enfants font les mêmes rêves. Clarisse s\'inquiète.', '9', '2027-02-13', 'a_tourner', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('81', '12', '9', '6', 'Le repas de famille', 'Au cours d\'un repas, un parent d\'Ismaël ne reconnaît plus personne.', '8', '2027-02-03', 'a_tourner', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('82', '12', '10', '7', 'La guérisseuse', 'Nafi révèle à Ismaël et Clarisse ce que l\'esprit réclame en échange.', '9', '2027-02-23', 'a_tourner', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('83', '12', '9', '8', 'Confrontation sous le baobab', 'Ismaël affronte l\'esprit pour rompre le pacte.', '3', '2027-02-21', 'a_tourner', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('84', '12', '9', '9', 'L\'aube du prix payé', 'Au lever du jour, le village découvre ce qu\'il a fallu sacrifier.', '8', '2027-03-05', 'a_tourner', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('85', '13', '4', '1', 'Abidjan 2061', 'Plan d\'ouverture sur la ville du futur : drones, tours végétales et lagune dépolluée.', '6', '2027-03-25', 'a_tourner', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('86', '13', '4', '2', 'L\'anomalie', 'En réparant un drone, Zara découvre des données qui contredisent les chiffres officiels.', '9', '2027-03-30', 'a_tourner', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('87', '13', '11', '3', 'Le marché des données', 'Zara cherche de l\'aide dans le marché noir des données, où elle rencontre Ange.', '11', '2027-04-04', 'a_tourner', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('88', '13', '4', '4', 'Révélation dans le serveur', 'Infiltrés dans le centre de données, Zara et Ange voient ce qu\'AKWABA cache.', '6', '2027-04-09', 'a_tourner', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('89', '13', '4', '5', 'L\'interrogatoire', 'Arrêtée, Zara est interrogée par l\'inspectrice Lago… et par AKWABA lui-même.', '3', '2027-04-10', 'a_tourner', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('90', '13', '11', '6', 'Le code source', 'Dernière chance : publier le code source d\'AKWABA devant toute la ville.', '8', '2027-04-14', 'a_tourner', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('91', '14', '4', '1', 'Arrivée au petit matin', 'L\'équipe arrive au village dans le brouillard, caméras déjà allumées.', '9', '2026-05-09', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('92', '14', '3', '2', 'Le guide refuse', 'Koffi refuse de les conduire à la cérémonie et explique pourquoi.', '3', '2026-05-14', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('93', '14', '3', '3', 'La forêt sacrée', 'Ange décide d\'y aller seul avec Didier, en pleine nuit.', '6', '2026-05-13', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('94', '14', '3', '4', 'La cérémonie interdite', 'Cachés dans les fourrés, ils filment la cérémonie. Un masque se tourne vers la caméra.', '11', '2026-05-18', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('95', '14', '3', '5', 'La caméra tourne seule', 'Au campement, une caméra éteinte s\'est remise à enregistrer.', '10', '2026-05-29', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('96', '14', '9', '6', 'Les rushes', 'En visionnant les images, l\'équipe découvre quelqu\'un, ou quelque chose, derrière eux.', '5', '2026-05-24', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('97', '14', '3', '7', 'Le masque manquant', 'Au village, un masque a disparu. Les regards se tournent vers l\'équipe.', '11', '2026-06-02', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('98', '14', '3', '8', 'Le dernier enregistrement', 'Les dernières images retrouvées de l\'équipe.', '7', '2026-06-13', 'montee', '2026-11-25 18:37:35', '2026-11-25 18:37:35');
+
+-- jouer (90 lignes)
+INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`, `description_personnage`) VALUES
+('1', '1', 'Adjoua Koné', 'principal', 'Architecte formée au Canada, revenue pour l\'enterrement de son père. Brillante et têtue, elle se sent étrangère dans le quartier qui l\'a vue grandir.'),
+('1', '10', 'Mariam', 'principal', 'Amie d\'enfance d\'Adjoua, elle tient le maquis le plus animé d\'Adjamé. Elle reproche à ceux qui sont partis de revenir donner des leçons.'),
+('1', '14', 'Inès Dagnogo', 'secondaire', 'Journaliste indépendante qui filme les expulsions. Elle devient l\'alliée d\'Adjoua, sans jamais lui faire entièrement confiance.'),
+('1', '18', 'Maître Boni', 'secondaire', 'Promoteur immobilier charismatique, ancien associé du père d\'Adjoua. Il croit sincèrement offrir un avenir à la ville.'),
+('1', '22', 'Mamie Akissi', 'secondaire', 'Doyenne du quartier, mémoire vivante des familles. Elle a promis de ne quitter sa cour « que les pieds devant ».'),
+('2', '1', 'Madame Diallo', 'secondaire', 'Adjointe au maire, populaire et souriante. Personne ne sait vraiment de quel côté elle se trouve.'),
+('2', '3', 'Nina Bamba', 'secondaire', 'Petite sœur d\'Awa, étudiante en pharmacie. Sans le savoir, elle détient la clé de l\'affaire.'),
+('2', '5', 'Awa Bamba', 'principal', 'Chauffeuse de taxi de nuit, débrouillarde et discrète. Elle connaît chaque raccourci de Treichville et ne se mêle jamais des affaires des autres, jusqu\'à cette nuit-là.'),
+('2', '13', 'Monsieur Yao', 'principal', 'Le client à la sacoche. Homme d\'affaires élégant et nerveux, il est à la fois victime et complice du réseau.'),
+('3', '1', 'Ama', 'secondaire', 'Fille du roi, gardienne des chants des femmes. Elle conteste la règle qui réserve la parole aux hommes.'),
+('3', '2', 'Garde royal', 'figuration', 'Membre de la garde du palais.'),
+('3', '4', 'Sékou Kouyaté', 'principal', 'Le dernier griot du royaume. Voix grave, mémoire immense, il porte seul l\'histoire de sept générations.'),
+('3', '7', 'Nanan Amon', 'principal', 'Le vieux roi, sage et inquiet. Avant de mourir, il confie à Sékou la mission de sauver la mémoire du royaume.'),
+('3', '8', 'Lefèvre', 'secondaire', 'Cartographe d\'une expédition coloniale, fasciné par les récits de Sékou qu\'il tente de consigner par écrit.'),
+('3', '20', 'Kofi', 'secondaire', 'Jeune apprenti impatient, choisi par Sékou pour recevoir les récits. Il préférerait devenir guerrier.'),
+('4', '1', 'Tantie Rose', 'secondaire', 'Tante de Karim qui l\'héberge à Yopougon. Franche et protectrice, elle voit d\'un mauvais œil cette fille « de l\'autre rive ».'),
+('4', '2', 'Le ministre Ouattara', 'secondaire', 'Père de Léa, homme politique respecté. Il a déjà choisi l\'avenir de sa fille.'),
+('4', '10', 'Léa Ouattara', 'principal', 'Étudiante en médecine, fille de ministre. Sérieuse et curieuse, elle étouffe sous les attentes de sa famille.'),
+('4', '15', 'Karim', 'principal', 'Étudiant aux beaux-arts, vendeur de livres d\'occasion. Rêveur, drôle, il dessine la ville sur des carnets.'),
+('4', '20', 'Djibril', 'secondaire', 'Meilleur ami de Karim, chauffeur de gbaka et philosophe à ses heures.'),
+('5', '1', 'Tantie Rose', 'principal', 'Sœur du défunt Kôrô et gardienne du testament. Inflexible, drôle malgré elle, elle connaît tous les secrets de la famille.'),
+('5', '3', 'Mariétou', 'secondaire', 'Cousine restée au village, qui tient le maquis. Elle devient la complice d\'Estelle.'),
+('5', '10', 'Estelle Kouadio', 'principal', 'Cadre bancaire ambitieuse, toujours au téléphone. Elle n\'a pas mis les pieds au village depuis ses dix ans.'),
+('5', '13', 'Yves', 'secondaire', 'Cousin opportuniste qui s\'estime le seul héritier légitime. Il multiplie les plans pour faire craquer Estelle.'),
+('5', '14', 'Clarisse', 'secondaire', 'Assistante d\'Estelle, débarquée au village avec des dossiers urgents et des talons hauts.'),
+('5', '15', 'Bakary', 'figuration', 'Joueur d\'awalé imbattable, assis devant la boutique du village.'),
+('6', '3', 'Aïcha', 'secondaire', 'La cadette, revenue de Paris. Elle croit être venue signer des papiers et repartir aussitôt.'),
+('6', '12', 'Salimata', 'principal', 'L\'aînée, restée à Man pour s\'occuper de leur mère. Généreuse, épuisée, elle garde une colère qu\'elle n\'a jamais dite.'),
+('6', '17', 'Maître Dupuis', 'secondaire', 'Le notaire, bloqué par les pluies dans une maison où il n\'a pas sa place.'),
+('6', '18', 'Moussa', 'principal', 'Le mari de Salimata, instituteur. Il connaît le secret de la famille et se tait depuis des années.'),
+('7', '1', 'La présentatrice du journal', 'cameo', 'Présentatrice télévisée qui annonce le retour d\'Ange à la compétition.'),
+('7', '4', 'Le Baron', 'secondaire', 'Chef du réseau de contrebande, homme d\'affaires respecté sur la côte. Calme et redoutable.'),
+('7', '7', 'Commandant Lago', 'principal', 'Chef de la brigade maritime, méthodique et secret. Il en sait plus sur l\'accident d\'Ange qu\'il ne le dit.'),
+('7', '10', 'Ange Kassi', 'principal', 'Ancienne championne de surf, rapide et intrépide. Elle accepte la mission pour retrouver une raison de se battre.'),
+('7', '15', 'Koffi', 'secondaire', 'Ancien coéquipier d\'Ange, devenu moniteur de surf. Il travaille pour le Baron par nécessité.'),
+('7', '19', 'Adjoua', 'secondaire', 'Gérante de l\'hôtel de plage où se croisent touristes et trafiquants.'),
+('7', '20', 'Pêcheur d\'Assinie', 'figuration', 'Pêcheur sur la plage, témoin des départs nocturnes.'),
+('8', '1', 'L\'animatrice radio', 'cameo', 'Voix de la radio locale qui diffuse chaque soir les avis de recherche.'),
+('8', '7', 'Villageois', 'figuration', 'Habitant d\'un village de montagne.'),
+('8', '9', 'Ernest', 'secondaire', 'Chauffeur du car Man–Danané. Il a vu les disparues monter dans un véhicule qu\'il préfère oublier.'),
+('8', '13', 'Commissaire Gnahoré', 'principal', 'Commissaire de Man depuis vingt ans. Affable, prudent, il protège un équilibre fragile.'),
+('8', '14', 'Nina Gueu', 'secondaire', 'Sœur de l\'une des disparues. Elle colle des avis de recherche dans toute la ville depuis des mois.'),
+('8', '16', 'Inspectrice Hélène Lago', 'principal', 'Enquêtrice obstinée, mutée par sanction. Elle refuse de fermer un dossier sans réponse.'),
+('8', '23', 'Le chef de canton', 'secondaire', 'Autorité coutumière respectée, au cœur des réseaux d\'influence de la région.'),
+('9', '10', 'Grâce', 'secondaire', 'Stagiaire dans une grande tour de bureaux. Elle devient l\'agent infiltré de la bande.'),
+('9', '12', 'Fanta « Turbo »', 'principal', 'Cheffe de la bande de coursiers, la plus rapide du Plateau. Grande gueule au grand cœur.'),
+('9', '15', 'Le maire du Plateau', 'secondaire', 'Élu soucieux de son image, que la bande doit convaincre de signer l\'autorisation.'),
+('9', '16', 'Madame Awa', 'secondaire', 'Directrice de la sécurité des tours, implacable, et première obstacle de la fête.'),
+('9', '21', 'Nino', 'principal', 'DJ de la bande, timide sauf derrière ses platines. Il rêve d\'un vrai public.'),
+('10', '6', 'Le narrateur', 'principal', 'Voix qui accompagne le parcours de la fève, de la plantation à la boutique.');
+INSERT INTO `jouer` (`film_id`, `acteur_id`, `nom_personnage`, `type_role`, `description_personnage`) VALUES
+('10', '9', 'Le président de la coopérative', 'secondaire', 'Il explique la pesée, la fixation des prix et le combat pour une meilleure rémunération.'),
+('10', '12', 'Aminata, ouvrière', 'secondaire', 'Ouvrière dans une usine de broyage d\'Abidjan, elle raconte la transformation locale du cacao.'),
+('10', '20', 'Ousmane, planteur', 'principal', 'Planteur à Soubré depuis trente ans. Il ouvre les portes de sa plantation et de ses comptes.'),
+('10', '21', 'Docker à San-Pédro', 'figuration', 'Docker au port de San-Pédro, au chargement des sacs de fèves.'),
+('10', '22', 'La chocolatière', 'secondaire', 'Artisane chocolatière à Paris, engagée pour un approvisionnement plus juste.'),
+('11', '1', 'Fanta', 'principal', 'Collégienne curieuse et intrépide, passionnée d\'histoire. Elle ne lâche jamais une énigme.'),
+('11', '4', 'Ismaël', 'secondaire', 'Meilleur ami de Fanta, peureux mais toujours là quand il le faut.'),
+('11', '6', 'Papi Lamine', 'principal', 'Vieux gardien de la maison coloniale, conteur malicieux qui connaît la vraie histoire de l\'étoile.'),
+('11', '11', 'Monsieur Mensah', 'secondaire', 'Promoteur venu d\'Accra, prêt à tout pour racheter la maison et ce qu\'elle cache.'),
+('11', '14', 'Tantie Rose', 'secondaire', 'Mère de Fanta, inquiète et dépassée par les aventures de sa fille.'),
+('12', '5', 'Clarisse', 'secondaire', 'Fiancée d\'Ismaël, institutrice du village. Elle est la première à remarquer les étranges changements.'),
+('12', '7', 'L\'esprit du baobab', 'principal', 'Esprit ancien, ni bon ni mauvais, qui exige un équilibre pour chaque vœu accordé.'),
+('12', '9', 'Ismaël', 'principal', 'Jeune cultivateur désespéré par la sécheresse. Courageux, mais prêt à tout pour sauver son champ.'),
+('12', '24', 'Nafi, la guérisseuse', 'secondaire', 'Guérisseuse respectée et crainte, seule à connaître le langage de l\'esprit.'),
+('13', '2', 'AKWABA', 'principal', 'L\'intelligence artificielle qui gère la ville. Voix calme et rassurante, aux intentions troubles.'),
+('13', '11', 'Ange Mensah', 'secondaire', 'Ancien ingénieur du projet AKWABA, écarté pour avoir posé trop de questions.'),
+('13', '12', 'Zara Bakayoko', 'principal', 'Hackeuse autodidacte qui répare des drones au marché d\'Adjamé. Insolente, brillante, incorruptible.'),
+('13', '13', 'Le gouverneur Kouamé', 'secondaire', 'Gouverneur du district, qui a bâti sa carrière sur la réussite d\'AKWABA.'),
+('13', '19', 'Inspectrice Lago', 'secondaire', 'Policière de la brigade numérique, chargée de retrouver Zara, de plus en plus troublée par sa mission.'),
+('13', '24', 'Livreuse de drones', 'figuration', 'Livreuse dans les rues d\'Abidjan en 2061.'),
+('14', '2', 'Koffi, le guide', 'secondaire', 'Guide local qui accepte d\'accompagner l\'équipe, à condition qu\'elle respecte les interdits.'),
+('14', '9', 'Ange', 'principal', 'Réalisateur du documentaire, ambitieux, prêt à tout pour obtenir des images que personne n\'a jamais tournées.'),
+('14', '10', 'Mariam', 'secondaire', 'Productrice du film, responsable de l\'équipe, qui tente en vain de raisonner Ange.'),
+('14', '13', 'Didier', 'principal', 'Ingénieur du son de l\'équipe, sceptique. Il est le premier à entendre ce qui ne devrait pas être là.'),
+('14', '18', 'Le chef des masques', 'secondaire', 'Gardien de la forêt sacrée et des masques, figure silencieuse et inquiétante.'),
+('18', '7', 'Paul Ehouman', 'principal', 'Fils aîné, directeur de l\'entreprise depuis dix ans. Il se croit l\'héritier désigné.'),
+('18', '11', 'Kwame Asante', 'secondaire', 'Investisseur ghanéen intéressé par les Pépinières, et par Sandrine.'),
+('18', '19', 'Sandrine Ehouman', 'principal', 'Épouse de Paul, avocate brillante. Elle connaît les failles juridiques de la succession mieux que quiconque.'),
+('18', '21', 'Junior Ehouman', 'secondaire', 'Fils cadet, musicien, qui a quitté l\'entreprise pour vivre de son art. Le préféré de sa mère.'),
+('18', '22', 'Mama Adèle Ehouman', 'principal', 'Fondatrice des Pépinières Ehouman et matriarche de la famille. Elle a toujours eu le dernier mot, et n\'a pas l\'intention que cela change.'),
+('18', '24', 'Rokia', 'secondaire', 'Gouvernante de la maison depuis trente ans. Elle sait tout, ne dit rien, jusqu\'au jour où elle parle.'),
+('19', '4', 'Lieutenant Moussa Diomandé', 'principal', 'Vingt ans sur la lagune, il connaît chaque pêcheur et chaque passe. Désabusé, mais incorruptible.'),
+('19', '5', 'Dr Awa Sylla', 'secondaire', 'Médecin légiste, franc-parler et humour noir. Elle voit sur les corps ce que les autres ne veulent pas voir.'),
+('19', '6', 'Papa Lagune', 'secondaire', 'Vieux pêcheur et informateur de la brigade. Il entend tout ce qui se dit sur l\'eau.'),
+('19', '16', 'Capitaine Esther Koné', 'principal', 'Nouvelle cheffe de la brigade fluviale, méthodique et inflexible. Elle a été mutée ici pour la faire taire.'),
+('19', '23', 'Commissaire divisionnaire Tapé', 'secondaire', 'Supérieur hiérarchique d\'Esther, jovial en public, insaisissable en privé.'),
+('20', '3', 'Djeneba', 'principal', 'Gérante de l\'hôtel, énergique et pleine d\'idées, toujours au bord de la crise de nerfs.'),
+('20', '12', 'Tata Pélagie', 'secondaire', 'Cuisinière de l\'hôtel. Son kédjénou attire les clients, son caractère les fait fuir.'),
+('20', '15', 'Maxime', 'principal', 'Réceptionniste charmeur qui raconte trop de choses aux clients, et souvent les mauvaises.'),
+('20', '17', 'Monsieur Bernard', 'secondaire', 'Retraité français installé chambre 12 depuis quinze ans. Il considère l\'hôtel comme sa maison.');
+
+-- apparaitre (238 lignes)
+INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES
+('1', '10'),
+('2', '1'),
+('2', '14'),
+('3', '1'),
+('3', '14'),
+('3', '18'),
+('3', '22'),
+('4', '1'),
+('4', '14'),
+('5', '1'),
+('5', '14'),
+('5', '18'),
+('5', '22'),
+('6', '1'),
+('6', '10'),
+('6', '14'),
+('6', '22'),
+('7', '1'),
+('7', '10'),
+('7', '14'),
+('7', '22'),
+('8', '1'),
+('8', '10'),
+('8', '14'),
+('8', '22'),
+('9', '1'),
+('10', '3'),
+('10', '5'),
+('11', '1'),
+('11', '5'),
+('11', '13'),
+('12', '3'),
+('12', '5'),
+('13', '1'),
+('13', '13'),
+('14', '1'),
+('14', '3'),
+('14', '5'),
+('14', '13'),
+('15', '7'),
+('16', '20'),
+('17', '1'),
+('17', '2'),
+('17', '7'),
+('18', '8'),
+('19', '2'),
+('19', '4'),
+('19', '20'),
+('20', '2'),
+('21', '7');
+INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES
+('21', '8'),
+('21', '20'),
+('22', '1'),
+('22', '4'),
+('22', '8'),
+('22', '20'),
+('23', '1'),
+('23', '2'),
+('23', '4'),
+('24', '1'),
+('24', '10'),
+('24', '15'),
+('25', '15'),
+('25', '20'),
+('26', '10'),
+('26', '20'),
+('27', '1'),
+('28', '1'),
+('28', '15'),
+('28', '20'),
+('29', '1'),
+('29', '2'),
+('29', '10'),
+('30', '2'),
+('30', '20'),
+('31', '1'),
+('32', '1'),
+('32', '3'),
+('32', '10'),
+('32', '14'),
+('33', '10'),
+('33', '15'),
+('34', '10'),
+('34', '13'),
+('34', '14'),
+('35', '1'),
+('35', '3'),
+('35', '10'),
+('36', '10'),
+('37', '13'),
+('38', '1'),
+('39', '3'),
+('40', '3'),
+('40', '12'),
+('41', '3'),
+('41', '18'),
+('42', '17'),
+('43', '3'),
+('44', '3'),
+('44', '17');
+INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES
+('44', '18'),
+('45', '3'),
+('45', '17'),
+('45', '18'),
+('46', '4'),
+('46', '7'),
+('46', '10'),
+('46', '15'),
+('47', '7'),
+('47', '19'),
+('47', '20'),
+('48', '19'),
+('49', '1'),
+('49', '20'),
+('50', '20'),
+('51', '9'),
+('51', '13'),
+('51', '14'),
+('52', '13'),
+('52', '16'),
+('52', '23'),
+('53', '1'),
+('53', '13'),
+('53', '14'),
+('54', '13'),
+('55', '16'),
+('56', '14'),
+('57', '7'),
+('57', '13'),
+('57', '23'),
+('58', '7'),
+('58', '13'),
+('58', '16'),
+('59', '10'),
+('60', '12'),
+('60', '16'),
+('61', '15'),
+('62', '10'),
+('62', '12'),
+('62', '15'),
+('62', '21'),
+('63', '10'),
+('63', '12'),
+('63', '15'),
+('63', '16'),
+('64', '16'),
+('65', '21'),
+('65', '22'),
+('66', '6'),
+('66', '12');
+INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES
+('66', '20'),
+('66', '22'),
+('67', '12'),
+('67', '21'),
+('67', '22'),
+('68', '6'),
+('68', '22'),
+('69', '12'),
+('69', '20'),
+('69', '21'),
+('70', '9'),
+('70', '12'),
+('70', '20'),
+('71', '4'),
+('71', '6'),
+('71', '14'),
+('72', '1'),
+('72', '6'),
+('72', '11'),
+('72', '14'),
+('73', '4'),
+('73', '6'),
+('73', '11'),
+('73', '14'),
+('74', '4'),
+('74', '11'),
+('75', '11'),
+('75', '14'),
+('76', '5'),
+('76', '9'),
+('77', '7'),
+('77', '9'),
+('78', '5'),
+('78', '7'),
+('78', '24'),
+('79', '7'),
+('79', '24'),
+('80', '5'),
+('80', '9'),
+('80', '24'),
+('81', '5'),
+('82', '5'),
+('82', '7'),
+('83', '5'),
+('83', '7'),
+('83', '24'),
+('84', '5'),
+('84', '7'),
+('84', '9'),
+('84', '24');
+INSERT INTO `apparaitre` (`scene_id`, `acteur_id`) VALUES
+('85', '19'),
+('85', '24'),
+('86', '2'),
+('87', '2'),
+('87', '12'),
+('87', '13'),
+('87', '24'),
+('88', '11'),
+('88', '19'),
+('89', '13'),
+('89', '19'),
+('89', '24'),
+('90', '2'),
+('90', '12'),
+('90', '24'),
+('91', '10'),
+('92', '2'),
+('92', '9'),
+('92', '13'),
+('92', '18'),
+('93', '2'),
+('93', '10'),
+('93', '18'),
+('94', '2'),
+('94', '9'),
+('94', '13'),
+('94', '18'),
+('95', '2'),
+('95', '9'),
+('95', '10'),
+('95', '18'),
+('96', '9'),
+('96', '13'),
+('96', '18'),
+('97', '10'),
+('98', '10'),
+('98', '13'),
+('98', '18');
+
+-- travailler_sur (77 lignes)
+INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES
+('1', '1'),
+('1', '3'),
+('1', '4'),
+('1', '7'),
+('1', '8'),
+('1', '9'),
+('1', '13'),
+('1', '14'),
+('1', '18'),
+('1', '19'),
+('2', '2'),
+('2', '3'),
+('2', '5'),
+('2', '6'),
+('2', '7'),
+('2', '8'),
+('2', '9'),
+('2', '10'),
+('2', '11'),
+('2', '12'),
+('2', '13'),
+('2', '14'),
+('2', '18'),
+('2', '20'),
+('3', '1'),
+('3', '2'),
+('3', '3'),
+('3', '4'),
+('3', '5'),
+('3', '6'),
+('3', '8'),
+('3', '10'),
+('3', '13'),
+('3', '14'),
+('3', '19'),
+('4', '6'),
+('4', '9'),
+('4', '13'),
+('4', '14'),
+('4', '20'),
+('5', '1'),
+('5', '2'),
+('5', '4'),
+('5', '8'),
+('5', '9'),
+('5', '12'),
+('5', '14'),
+('5', '18'),
+('6', '1'),
+('6', '2');
+INSERT INTO `travailler_sur` (`equipe_id`, `film_id`) VALUES
+('6', '5'),
+('6', '6'),
+('6', '7'),
+('6', '9'),
+('6', '10'),
+('6', '11'),
+('6', '18'),
+('7', '1'),
+('7', '2'),
+('7', '3'),
+('7', '5'),
+('7', '7'),
+('7', '8'),
+('7', '10'),
+('7', '13'),
+('7', '19'),
+('8', '3'),
+('8', '4'),
+('8', '6'),
+('8', '7'),
+('8', '8'),
+('8', '9'),
+('8', '11'),
+('8', '12'),
+('8', '13'),
+('8', '14'),
+('8', '19');
+
+-- contrats (78 lignes)
+INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES
+('1', 'CTR-2026-0001', '1', '1', NULL, 'cachet', '2026-01-25', '2026-03-09', '44', '2700000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('2', 'CTR-2026-0002', '1', '10', NULL, 'cachet', '2026-08-16', '2026-10-20', '66', '9800000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('3', 'CTR-2026-0003', '1', '18', NULL, 'cachet', '2026-07-28', '2026-09-23', '58', '4600000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('4', 'CTR-2026-0004', '1', NULL, '9', 'cdd_usage', '2026-03-17', '2026-05-18', '63', '3500000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('5', 'CTR-2026-0005', '1', NULL, '20', 'prestation', '2025-12-29', '2026-01-20', '23', '900000.00', 'termine', NULL, '2026-11-25 18:37:35', '2026-11-25 21:46:09'),
+('6', 'CTR-2026-0006', '1', NULL, '6', 'cdd_usage', '2026-06-19', '2026-09-03', '77', '1300000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('7', 'CTR-2026-0007', '2', '13', NULL, 'cachet', '2026-10-01', '2026-11-08', '39', '8600000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('8', 'CTR-2026-0008', '2', '5', NULL, 'cachet', '2026-11-23', '2027-01-29', '68', '4500000.00', 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('9', 'CTR-2026-0009', '2', '3', NULL, 'cachet', '2026-05-07', '2026-06-10', '35', '8600000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('10', 'CTR-2026-0010', '2', NULL, '2', 'intermittent', '2026-07-09', '2026-08-03', '26', '2500000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('11', 'CTR-2026-0011', '2', NULL, '4', 'cdd_usage', '2026-06-01', '2026-07-04', '34', '2600000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('12', 'CTR-2026-0012', '2', NULL, '8', 'cdd_usage', '2026-09-12', '2026-10-29', '48', '1800000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('13', 'CTR-2026-0013', '3', '7', NULL, 'cachet', '2026-09-28', '2026-11-07', '41', '7900000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('14', 'CTR-2026-0014', '3', '4', NULL, 'cachet', '2026-01-12', '2026-04-02', '81', '1500000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('15', 'CTR-2026-0015', '3', '20', NULL, 'cachet', '2026-09-28', '2026-12-19', '83', '4500000.00', 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('16', 'CTR-2026-0016', '3', NULL, '16', 'prestation', '2026-06-25', '2026-07-31', '37', '1100000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('17', 'CTR-2026-0017', '3', NULL, '9', 'prestation', '2026-04-27', '2026-06-10', '45', '1400000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('18', 'CTR-2026-0018', '3', NULL, '20', 'prestation', '2026-07-20', '2026-08-23', '35', '2200000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('19', 'CTR-2026-0019', '4', '15', NULL, 'cachet', '2026-02-05', '2026-04-08', '63', '2300000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('20', 'CTR-2026-0020', '4', '10', NULL, 'cachet', '2026-02-02', '2026-03-25', '52', '10200000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('21', 'CTR-2026-0021', '4', '20', NULL, 'cachet', '2026-03-19', '2026-04-11', '24', '9600000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('22', 'CTR-2026-0022', '4', NULL, '19', 'cdd_usage', '2026-06-25', '2026-09-23', '91', '4500000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('23', 'CTR-2026-0023', '4', NULL, '17', 'prestation', '2026-08-21', '2026-09-20', '31', '1400000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('24', 'CTR-2026-0024', '4', NULL, '15', 'intermittent', '2026-06-24', '2026-09-22', '91', '3400000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('25', 'CTR-2026-0025', '5', '10', NULL, 'cachet', '2026-08-10', '2026-09-02', '24', '6200000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('26', 'CTR-2026-0026', '5', '1', NULL, 'cachet', '2026-11-23', '2026-12-18', '26', '10600000.00', 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('27', 'CTR-2026-0027', '5', '14', NULL, 'cachet', '2026-01-15', '2026-03-02', '47', '6200000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('28', 'CTR-2026-0028', '5', NULL, '7', 'prestation', '2026-03-12', '2026-06-01', '82', '3400000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('29', 'CTR-2026-0029', '5', NULL, '5', 'cdd_usage', '2026-11-17', '2027-02-14', '90', '3900000.00', 'brouillon', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('30', 'CTR-2026-0030', '5', NULL, '15', 'intermittent', '2026-10-24', '2026-12-15', '53', '2400000.00', 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('31', 'CTR-2026-0031', '6', '18', NULL, 'cachet', '2026-01-07', '2026-03-04', '57', '3800000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('32', 'CTR-2026-0032', '6', '12', NULL, 'cachet', '2026-04-01', '2026-06-14', '75', '7400000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('33', 'CTR-2026-0033', '6', '17', NULL, 'cachet', '2026-02-27', '2026-03-29', '31', '4000000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('34', 'CTR-2026-0034', '6', NULL, '21', 'cdd_usage', '2026-08-26', '2026-11-12', '79', '1000000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('35', 'CTR-2026-0035', '6', NULL, '4', 'intermittent', '2026-06-24', '2026-09-02', '71', '3700000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('36', 'CTR-2026-0036', '6', NULL, '16', 'cdd_usage', '2026-08-25', '2026-10-05', '42', '800000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('37', 'CTR-2026-0037', '7', '7', NULL, 'cachet', '2026-11-14', '2026-12-28', '45', '8900000.00', 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('38', 'CTR-2026-0038', '7', '10', NULL, 'cachet', '2026-10-09', '2026-12-30', '83', '2100000.00', 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('39', 'CTR-2026-0039', '7', '19', NULL, 'cachet', '2026-11-14', '2027-01-31', '79', '2600000.00', 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('40', 'CTR-2026-0040', '7', NULL, '17', 'cdd_usage', '2026-10-18', '2026-12-29', '73', '2300000.00', 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('41', 'CTR-2026-0041', '7', NULL, '24', 'cdd_usage', '2026-07-16', '2026-10-07', '84', '2300000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('42', 'CTR-2026-0042', '7', NULL, '16', 'cdd_usage', '2026-05-21', '2026-08-08', '80', '3600000.00', 'brouillon', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('43', 'CTR-2026-0043', '8', '16', NULL, 'cachet', '2026-03-17', '2026-04-10', '25', '9400000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('44', 'CTR-2026-0044', '8', '13', NULL, 'cachet', '2026-04-18', '2026-06-21', '65', '3900000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('45', 'CTR-2026-0045', '8', '23', NULL, 'cachet', '2026-09-23', '2026-11-07', '46', '2800000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('46', 'CTR-2026-0046', '8', NULL, '11', 'cdd_usage', '2026-07-30', '2026-09-26', '59', '2300000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('47', 'CTR-2026-0047', '8', NULL, '21', 'cdd_usage', '2026-06-30', '2026-09-09', '72', '3100000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('48', 'CTR-2026-0048', '8', NULL, '15', 'cdd_usage', '2025-12-22', '2026-03-17', '86', '2600000.00', 'brouillon', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('49', 'CTR-2026-0049', '9', '12', NULL, 'cachet', '2026-11-08', '2027-01-20', '74', '9100000.00', 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('50', 'CTR-2026-0050', '9', '21', NULL, 'cachet', '2026-01-03', '2026-01-24', '22', '8900000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35');
+INSERT INTO `contrats` (`id`, `reference`, `film_id`, `acteur_id`, `technicien_id`, `type_contrat`, `date_debut`, `date_fin`, `duree_jours`, `remuneration`, `statut`, `notes`, `created_at`, `updated_at`) VALUES
+('51', 'CTR-2026-0051', '9', '15', NULL, 'cachet', '2026-04-06', '2026-05-10', '35', '6000000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('52', 'CTR-2026-0052', '9', NULL, '8', 'cdd_usage', '2026-05-20', '2026-07-24', '66', '2000000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('53', 'CTR-2026-0053', '9', NULL, '10', 'prestation', '2026-03-31', '2026-04-21', '22', '1100000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('54', 'CTR-2026-0054', '9', NULL, '22', 'intermittent', '2026-04-01', '2026-06-06', '67', '2900000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('55', 'CTR-2026-0055', '10', '20', NULL, 'cachet', '2026-06-27', '2026-09-14', '80', '7200000.00', 'brouillon', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('56', 'CTR-2026-0056', '10', '6', NULL, 'cachet', '2026-04-07', '2026-05-30', '54', '11600000.00', 'brouillon', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('57', 'CTR-2026-0057', '10', '22', NULL, 'cachet', '2026-05-27', '2026-07-05', '40', '9400000.00', 'brouillon', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('58', 'CTR-2026-0058', '10', NULL, '20', 'intermittent', '2026-09-01', '2026-10-13', '43', '2300000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('59', 'CTR-2026-0059', '10', NULL, '5', 'intermittent', '2026-07-01', '2026-08-10', '41', '2400000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('60', 'CTR-2026-0060', '10', NULL, '2', 'intermittent', '2026-07-21', '2026-08-27', '38', '2100000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('61', 'CTR-2026-0061', '11', '6', NULL, 'cachet', '2026-03-28', '2026-05-12', '46', '10300000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('62', 'CTR-2026-0062', '11', '1', NULL, 'cachet', '2026-02-08', '2026-05-04', '86', '9000000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('63', 'CTR-2026-0063', '11', '11', NULL, 'cachet', '2025-12-28', '2026-03-03', '66', '4800000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('64', 'CTR-2026-0064', '11', NULL, '6', 'intermittent', '2026-11-23', '2026-12-25', '33', '1600000.00', 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('65', 'CTR-2026-0065', '11', NULL, '21', 'intermittent', '2026-03-25', '2026-06-19', '87', '3300000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('66', 'CTR-2026-0066', '11', NULL, '19', 'cdd_usage', '2026-08-03', '2026-09-09', '38', '3800000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('67', 'CTR-2026-0067', '13', '2', NULL, 'cachet', '2026-08-30', '2026-11-27', '90', '7000000.00', 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('68', 'CTR-2026-0068', '13', '12', NULL, 'cachet', '2026-06-05', '2026-07-27', '53', '7600000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('69', 'CTR-2026-0069', '13', '19', NULL, 'cachet', '2026-08-28', '2026-11-03', '68', '10000000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('70', 'CTR-2026-0070', '13', NULL, '16', 'cdd_usage', '2026-10-05', '2026-12-23', '80', '4100000.00', 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('71', 'CTR-2026-0071', '13', NULL, '19', 'prestation', '2025-12-23', '2026-02-21', '61', '3900000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('72', 'CTR-2026-0072', '13', NULL, '22', 'intermittent', '2026-05-02', '2026-06-13', '43', '4200000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('73', 'CTR-2026-0073', '14', '9', NULL, 'cachet', '2026-05-09', '2026-07-21', '74', '3000000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('74', 'CTR-2026-0074', '14', '13', NULL, 'cachet', '2026-09-08', '2026-11-29', '83', '10300000.00', 'en_cours', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('75', 'CTR-2026-0075', '14', '2', NULL, 'cachet', '2026-08-16', '2026-09-24', '40', '7600000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('76', 'CTR-2026-0076', '14', NULL, '5', 'intermittent', '2026-01-06', '2026-04-05', '90', '800000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('77', 'CTR-2026-0077', '14', NULL, '4', 'prestation', '2026-09-12', '2026-11-24', '74', '3100000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('78', 'CTR-2026-0078', '14', NULL, '9', 'cdd_usage', '2026-05-24', '2026-07-05', '43', '2700000.00', 'termine', 'Droits d\'exploitation cinéma, TV et plateformes pour une durée de 10 ans.', '2026-11-25 18:37:35', '2026-11-25 18:37:35');
+
+-- saisons (4 lignes)
+INSERT INTO `saisons` (`id`, `film_id`, `numero`, `titre`, `synopsis`, `annee`, `created_at`, `updated_at`) VALUES
+('1', '18', '1', 'L\'héritage', 'Mama Adèle annonce son retrait. Paul, Sandrine et Junior se disputent la direction des Pépinières.', '2024', '2026-11-29 00:56:45', NULL),
+('2', '18', '2', 'Les fondations', 'Un investisseur venu d\'Accra propose de racheter les Pépinières. La famille doit choisir entre l\'argent et ce qu\'elle a construit.', '2025', '2026-11-29 00:56:45', NULL),
+('3', '19', '1', NULL, 'Esther Koné prend la tête de la brigade fluviale et découvre qu\'un informateur au sein de la police alimente les trafics sur la lagune.', '2027', '2026-11-29 00:56:45', NULL),
+('4', '20', '1', NULL, 'Djeneba a une saison pour sauver l\'Akwaba Hôtel de la faillite.', '2027', '2026-11-29 00:56:45', NULL);
+
+-- episodes (19 lignes)
+INSERT INTO `episodes` (`id`, `saison_id`, `numero`, `titre`, `resume`, `duree`, `date_diffusion`, `realisateur`, `statut`, `created_at`, `updated_at`) VALUES
+('1', '1', '1', 'Le jardin de Mama', 'Pour ses 70 ans, Mama Adèle réunit toute la famille dans le jardin et annonce qu\'elle se retire. Personne ne s\'attendait au nom qu\'elle prononce.', '54', '2024-09-15', 'Désirée Kouassi', 'diffuse', '2026-11-29 00:56:45', NULL),
+('2', '1', '2', 'La part de chacun', 'Le notaire dévoile les parts de l\'entreprise. Sandrine prépare une contre-attaque juridique pendant que Paul cherche des appuis.', '51', '2024-09-22', 'Désirée Kouassi', 'diffuse', '2026-11-29 00:56:45', NULL),
+('3', '1', '3', 'Le concert de Junior', 'Junior donne son premier grand concert au Palais de la Culture. Toute la famille vient, chacun pour de mauvaises raisons.', '53', '2024-09-29', 'Yves Akessé', 'diffuse', '2026-11-29 00:56:45', NULL),
+('4', '1', '4', 'Ce que Rokia savait', 'Une lettre retrouvée dans la serre révèle un secret sur la naissance de Junior. Rokia doit choisir entre loyauté et vérité.', '56', '2024-10-06', 'Yves Akessé', 'diffuse', '2026-11-29 00:56:45', NULL),
+('5', '2', '1', 'Le retour d\'Accra', 'Kwame Asante arrive avec une offre de rachat qui divise la famille dès le premier dîner.', '52', '2025-10-05', 'Désirée Kouassi', 'diffuse', '2026-11-29 00:56:45', NULL),
+('6', '2', '2', 'Le procès', 'Paul attaque en justice la décision de sa mère. Sandrine plaide contre son propre mari.', '55', '2025-10-12', 'Désirée Kouassi', 'diffuse', '2026-11-29 00:56:45', NULL),
+('7', '2', '3', 'La nuit des Jardins', 'Une tempête dévaste le jardin pendant la nuit. Toute la famille se retrouve pour sauver les arbres.', '50', '2025-10-19', 'Yves Akessé', 'diffuse', '2026-11-29 00:56:45', NULL),
+('8', '2', '4', 'Nouvelles racines', 'Le jour de la signature, Mama Adèle fait un dernier geste qui change l\'avenir des Pépinières.', '58', '2025-10-26', 'Yves Akessé', 'diffuse', '2026-11-29 00:56:45', NULL),
+('9', '3', '1', 'Corps sur la lagune', 'Un corps est repêché au pied du pont Félix-Houphouët-Boigny. Pour sa première enquête, Esther doit composer avec un lieutenant qui ne veut pas d\'elle.', '49', NULL, 'Owell Brown', 'post_production', '2026-11-29 00:56:45', NULL),
+('10', '3', '2', 'Les pirogues fantômes', 'Des pirogues disparaissent chaque nuit au large de Vridi. Papa Lagune accepte de parler, à ses conditions.', '47', NULL, 'Owell Brown', 'post_production', '2026-11-29 00:56:45', NULL),
+('11', '3', '3', 'Treichville, 4 h du matin', 'Une course-poursuite en bateau se termine dans les ruelles de Treichville. Le suspect connaissait l\'itinéraire de la brigade.', '48', NULL, 'Fanta Coulibaly', 'en_tournage', '2026-11-29 00:56:45', NULL),
+('12', '3', '4', 'L\'île Boulay', 'La brigade débarque sur l\'île Boulay pour retrouver un témoin. La marée les y retient toute la nuit.', '50', NULL, 'Fanta Coulibaly', 'en_tournage', '2026-11-29 00:56:45', NULL),
+('13', '3', '5', 'La taupe', 'Esther tend un piège pour démasquer l\'informateur. Les soupçons se portent sur quelqu\'un de très proche.', '48', NULL, 'Owell Brown', 'en_ecriture', '2026-11-29 00:56:45', NULL),
+('14', '3', '6', 'Marée noire', 'Une nappe de carburant envahit la lagune. Derrière la catastrophe, le réseau que la brigade traque depuis le début.', '52', NULL, 'Owell Brown', 'en_ecriture', '2026-11-29 00:56:45', NULL),
+('15', '4', '1', 'Complet !', 'Pour la première fois depuis des années, l\'hôtel affiche complet. Problème : il n\'y a de l\'eau chaude que dans trois chambres.', '26', NULL, NULL, 'en_ecriture', '2026-11-29 00:56:45', NULL),
+('16', '4', '2', 'Le mariage du siècle', 'Un riche homme d\'affaires réserve tout l\'hôtel pour le mariage de sa fille. La mariée, elle, n\'est pas au courant.', '26', NULL, NULL, 'en_ecriture', '2026-11-29 00:56:45', NULL),
+('17', '4', '3', 'Coupure de courant', 'Une coupure de courant plonge l\'hôtel dans le noir le soir où un inspecteur des impôts séjourne chambre 7.', '25', NULL, NULL, 'en_ecriture', '2026-11-29 00:56:45', NULL),
+('18', '4', '4', 'Le critique gastronomique', 'Un célèbre critique culinaire arrive incognito. Tata Pélagie est persuadée de l\'avoir reconnu, et se trompe de client.', '27', NULL, NULL, 'en_ecriture', '2026-11-29 00:56:45', NULL),
+('19', '4', '5', 'La fête de fin de saison', 'Pour sauver l\'hôtel, toute l\'équipe organise une grande fête sur la plage. La banque a été invitée.', '28', NULL, NULL, 'en_ecriture', '2026-11-29 00:56:45', NULL);
+
+-- episode_acteur (73 lignes)
+INSERT INTO `episode_acteur` (`episode_id`, `acteur_id`) VALUES
+('1', '7'),
+('1', '19'),
+('1', '21'),
+('1', '22'),
+('1', '24'),
+('2', '7'),
+('2', '19'),
+('2', '22'),
+('3', '7'),
+('3', '21'),
+('3', '22'),
+('3', '24'),
+('4', '19'),
+('4', '21'),
+('4', '22'),
+('4', '24'),
+('5', '7'),
+('5', '11'),
+('5', '19'),
+('5', '22'),
+('6', '7'),
+('6', '19'),
+('6', '22'),
+('7', '7'),
+('7', '19'),
+('7', '21'),
+('7', '22'),
+('7', '24'),
+('8', '7'),
+('8', '11'),
+('8', '19'),
+('8', '21'),
+('8', '22'),
+('8', '24'),
+('9', '4'),
+('9', '5'),
+('9', '16'),
+('10', '4'),
+('10', '6'),
+('10', '16'),
+('11', '4'),
+('11', '16'),
+('11', '23'),
+('12', '4'),
+('12', '5'),
+('12', '6'),
+('12', '16'),
+('13', '4'),
+('13', '16'),
+('13', '23');
+INSERT INTO `episode_acteur` (`episode_id`, `acteur_id`) VALUES
+('14', '4'),
+('14', '5'),
+('14', '6'),
+('14', '16'),
+('14', '23'),
+('15', '3'),
+('15', '12'),
+('15', '15'),
+('15', '17'),
+('16', '3'),
+('16', '12'),
+('16', '15'),
+('17', '3'),
+('17', '15'),
+('17', '17'),
+('18', '3'),
+('18', '12'),
+('18', '15'),
+('18', '17'),
+('19', '3'),
+('19', '12'),
+('19', '15'),
+('19', '17');
+
+-- notes (35 lignes)
+INSERT INTO `notes` (`user_id`, `film_id`, `note`, `created_at`, `updated_at`) VALUES
+('1', '1', '5', '2026-11-29 02:10:37', NULL),
+('1', '3', '5', '2026-11-29 02:10:37', NULL),
+('1', '4', '4', '2026-11-29 02:10:37', NULL),
+('1', '5', '4', '2026-11-29 02:10:37', NULL),
+('1', '7', '3', '2026-11-29 02:10:37', NULL),
+('1', '8', '5', '2026-11-29 02:10:37', NULL),
+('1', '9', '4', '2026-11-29 02:10:37', NULL),
+('1', '10', '5', '2026-11-29 02:10:37', NULL),
+('1', '18', '5', '2026-11-29 02:10:37', NULL),
+('2', '1', '5', '2026-11-29 02:10:37', NULL),
+('2', '3', '4', '2026-11-29 02:10:37', NULL),
+('2', '4', '3', '2026-11-29 02:10:37', NULL),
+('2', '5', '5', '2026-11-29 02:10:37', NULL),
+('2', '7', '4', '2026-11-29 02:10:37', NULL),
+('2', '8', '4', '2026-11-29 02:10:37', NULL),
+('2', '9', '4', '2026-11-29 02:10:37', NULL),
+('2', '10', '4', '2026-11-29 02:10:37', NULL),
+('2', '18', '5', '2026-11-29 02:10:37', NULL),
+('3', '1', '4', '2026-11-29 02:10:37', NULL),
+('3', '3', '5', '2026-11-29 02:10:37', NULL),
+('3', '4', '4', '2026-11-29 02:10:37', NULL),
+('3', '5', '4', '2026-11-29 02:10:37', NULL),
+('3', '7', '3', '2026-11-29 02:10:37', NULL),
+('3', '8', '4', '2026-11-29 02:10:37', NULL),
+('3', '9', '5', '2026-11-29 02:10:37', NULL),
+('3', '18', '4', '2026-11-29 02:10:38', NULL),
+('4', '1', '5', '2026-11-29 02:10:37', NULL),
+('4', '3', '4', '2026-11-29 02:10:37', NULL),
+('4', '4', '4', '2026-11-29 02:10:37', NULL),
+('4', '5', '3', '2026-11-29 02:10:37', NULL),
+('4', '8', '5', '2026-11-29 02:10:37', NULL),
+('4', '10', '5', '2026-11-29 02:10:37', NULL),
+('4', '18', '4', '2026-11-29 02:10:38', NULL),
+('5', '1', '4', '2026-11-29 02:10:37', NULL),
+('5', '5', '1', '2026-11-29 02:16:20', '2026-11-29 02:16:31');
+
+-- favoris (6 lignes)
+INSERT INTO `favoris` (`id`, `user_id`, `type`, `item_id`, `created_at`) VALUES
+('1', '5', 'film', '1', '2026-11-26 12:46:12'),
+('2', '5', 'acteur', '1', '2026-11-26 12:46:12'),
+('5', '5', 'film', '2', '2026-11-26 16:55:23'),
+('6', '5', 'film', '3', '2026-11-26 16:55:23'),
+('8', '5', 'acteur', '2', '2026-11-26 16:55:23'),
+('9', '5', 'acteur', '4', '2026-11-26 16:55:23');
+
+-- notifications (40 lignes)
+INSERT INTO `notifications` (`id`, `user_id`, `actor_id`, `type`, `title`, `body`, `url`, `icon`, `color`, `read_at`, `created_at`) VALUES
+('1', '1', '2', 'contrat', 'Le contrat « CTR-2026-0004 » a été modifié', 'Statut : Signé → En cours · par Awa Koné', '/admin/contrats/4', 'file-text', 'success', '2026-11-26 13:35:06', '2026-11-25 21:43:56'),
+('2', '1', '2', 'casting', 'Casting de « Nuit Blanche à Treichville » : Prisca ADJOVI rejoint la distribution', 'Rôle : Nina (Second rôle) · par Awa Koné', '/admin/films/2?tab=casting', 'star', 'warning', '2026-11-26 13:35:07', '2026-11-25 21:10:56'),
+('3', '1', '3', 'scene', 'La scène « Scène 3 — Le marché s\'éveille » a été ajoutée', 'par Yao Kouassi', '/admin/scenes', 'video', 'info', '2026-11-26 13:35:07', '2026-11-25 19:35:56'),
+('4', '1', NULL, 'securite', 'Nouvelle connexion à votre compte', 'Depuis l\'adresse 192.168.1.24 (précédente : 127.0.0.1). Si ce n\'était pas vous, changez votre mot de passe.', '/admin/profil?tab=securite', 'shield', 'danger', '2026-11-25 20:55:56', '2026-11-25 16:55:56'),
+('5', '1', '4', 'personne', 'Le technicien « Kader TANOH » a été ajouté', 'par Mariam Traoré', '/admin/techniciens', 'users', 'info', '2026-11-24 22:35:56', '2026-11-24 20:55:56'),
+('6', '1', '2', 'film', 'Le film « Code Akwaba » a été ajouté', 'par Awa Koné', '/admin/films/13', 'film', 'primary', '2026-11-23 23:15:56', '2026-11-23 21:35:56'),
+('7', '2', '1', 'compte', 'Bienvenue sur CinéGest', 'Votre compte a été créé. Pensez à changer votre mot de passe et à activer la double authentification.', '/admin/profil?tab=securite', 'user', 'primary', '2026-11-26 13:32:57', '2026-11-23 03:15:56'),
+('8', '2', '4', 'contrat', 'Le contrat « CTR-2026-0021 » a été ajouté', 'Signataire : Moussa DIALLO · par Mariam Traoré', '/admin/contrats/21', 'file-text', 'success', '2026-11-26 13:32:57', '2026-11-25 20:25:56'),
+('9', '3', '2', 'film', 'Le film « Étoile de Bassam » a été modifié', 'par Awa Koné', '/admin/films/11', 'film', 'primary', '2026-11-26 13:33:37', '2026-11-25 18:35:56'),
+('10', '4', '2', 'contrat', 'Le contrat « CTR-2026-0004 » a été modifié', 'Statut : Signé → En cours · par Awa Koné', '/admin/contrats/4', 'file-text', 'success', '2026-11-26 13:34:23', '2026-11-25 21:43:56'),
+('11', '2', '1', 'lieu', 'Le lieu de tournage « Lieu Test QA » a été ajouté', 'par Administrateur CinéGest', '/admin/lieux/16/edit', 'map-pin', 'secondary', NULL, '2026-11-26 13:36:01'),
+('12', '3', '1', 'lieu', 'Le lieu de tournage « Lieu Test QA » a été ajouté', 'par Administrateur CinéGest', '/admin/lieux/16/edit', 'map-pin', 'secondary', NULL, '2026-11-26 13:36:01'),
+('13', '2', '1', 'personne', 'L\'acteur « Jean QATEST » a été ajouté', 'par Administrateur CinéGest', '/admin/acteurs/25', 'users', 'info', NULL, '2026-11-26 13:36:02'),
+('14', '3', '1', 'personne', 'L\'acteur « Jean QATEST » a été ajouté', 'par Administrateur CinéGest', '/admin/acteurs/25', 'users', 'info', NULL, '2026-11-26 13:36:02'),
+('15', '4', '1', 'personne', 'L\'acteur « Jean QATEST » a été ajouté', 'par Administrateur CinéGest', '/admin/acteurs/25', 'users', 'info', NULL, '2026-11-26 13:36:02'),
+('16', '2', '1', 'film', 'Le film « Film QA Test » a été ajouté', 'par Administrateur CinéGest', '/admin/films/17', 'film', 'primary', NULL, '2026-11-26 13:36:04'),
+('17', '3', '1', 'film', 'Le film « Film QA Test » a été ajouté', 'par Administrateur CinéGest', '/admin/films/17', 'film', 'primary', NULL, '2026-11-26 13:36:04'),
+('18', '4', '1', 'film', 'Le film « Film QA Test » a été ajouté', 'par Administrateur CinéGest', '/admin/films/17', 'film', 'primary', NULL, '2026-11-26 13:36:04'),
+('19', '2', '1', 'equipe', 'L\'équipe technique « ?quipe QA » a été ajoutée', 'par Administrateur CinéGest', '/admin/equipes/9', 'layers', 'secondary', NULL, '2026-11-26 13:36:39'),
+('20', '3', '1', 'equipe', 'L\'équipe technique « ?quipe QA » a été ajoutée', 'par Administrateur CinéGest', '/admin/equipes/9', 'layers', 'secondary', NULL, '2026-11-26 13:36:39'),
+('21', '4', '1', 'equipe', 'L\'équipe technique « ?quipe QA » a été ajoutée', 'par Administrateur CinéGest', '/admin/equipes/9', 'layers', 'secondary', NULL, '2026-11-26 13:36:39'),
+('22', '2', '1', 'scene', 'La scène « Scène 1 — Sc?ne QA » a été ajoutée', 'par Administrateur CinéGest', '/admin/scenes/100', 'video', 'info', NULL, '2026-11-26 13:36:41'),
+('23', '3', '1', 'scene', 'La scène « Scène 1 — Sc?ne QA » a été ajoutée', 'par Administrateur CinéGest', '/admin/scenes/100', 'video', 'info', NULL, '2026-11-26 13:36:41'),
+('24', '2', '1', 'contrat', 'Le contrat « CTR-2026-0079 » a été ajouté', 'par Administrateur CinéGest', '/admin/contrats/80', 'file-text', 'success', NULL, '2026-11-26 13:36:42'),
+('25', '4', '1', 'contrat', 'Le contrat « CTR-2026-0079 » a été ajouté', 'par Administrateur CinéGest', '/admin/contrats/80', 'file-text', 'success', NULL, '2026-11-26 13:36:42'),
+('26', '2', '1', 'contrat', 'Le contrat « CTR-2026-0079 » a été supprimé', 'par Administrateur CinéGest', '/admin/contrats', 'file-text', 'success', NULL, '2026-11-26 13:37:49'),
+('27', '4', '1', 'contrat', 'Le contrat « CTR-2026-0079 » a été supprimé', 'par Administrateur CinéGest', '/admin/contrats', 'file-text', 'success', NULL, '2026-11-26 13:37:49'),
+('28', '2', '1', 'scene', 'La scène « Scène 1 — Sc?ne QA » a été supprimée', 'par Administrateur CinéGest', '/admin/scenes', 'video', 'info', NULL, '2026-11-26 13:37:50'),
+('29', '3', '1', 'scene', 'La scène « Scène 1 — Sc?ne QA » a été supprimée', 'par Administrateur CinéGest', '/admin/scenes', 'video', 'info', NULL, '2026-11-26 13:37:50'),
+('30', '2', '1', 'film', 'Le film « Film QA Test modifié » a été supprimé', 'par Administrateur CinéGest', '/admin/films', 'film', 'primary', NULL, '2026-11-26 13:37:51'),
+('31', '3', '1', 'film', 'Le film « Film QA Test modifié » a été supprimé', 'par Administrateur CinéGest', '/admin/films', 'film', 'primary', NULL, '2026-11-26 13:37:51'),
+('32', '4', '1', 'film', 'Le film « Film QA Test modifié » a été supprimé', 'par Administrateur CinéGest', '/admin/films', 'film', 'primary', NULL, '2026-11-26 13:37:51'),
+('33', '2', '1', 'equipe', 'L\'équipe technique « ?quipe QA » a été supprimée', 'par Administrateur CinéGest', '/admin/equipes', 'layers', 'secondary', NULL, '2026-11-26 13:37:52'),
+('34', '3', '1', 'equipe', 'L\'équipe technique « ?quipe QA » a été supprimée', 'par Administrateur CinéGest', '/admin/equipes', 'layers', 'secondary', NULL, '2026-11-26 13:37:52'),
+('35', '4', '1', 'equipe', 'L\'équipe technique « ?quipe QA » a été supprimée', 'par Administrateur CinéGest', '/admin/equipes', 'layers', 'secondary', NULL, '2026-11-26 13:37:52'),
+('36', '2', '1', 'personne', 'L\'acteur « Jean QATEST » a été supprimé', 'par Administrateur CinéGest', '/admin/acteurs', 'users', 'info', NULL, '2026-11-26 13:37:53'),
+('37', '3', '1', 'personne', 'L\'acteur « Jean QATEST » a été supprimé', 'par Administrateur CinéGest', '/admin/acteurs', 'users', 'info', NULL, '2026-11-26 13:37:53'),
+('38', '4', '1', 'personne', 'L\'acteur « Jean QATEST » a été supprimé', 'par Administrateur CinéGest', '/admin/acteurs', 'users', 'info', NULL, '2026-11-26 13:37:53'),
+('39', '2', '1', 'lieu', 'Le lieu de tournage « Lieu Test QA » a été supprimé', 'par Administrateur CinéGest', '/admin/lieux', 'map-pin', 'secondary', NULL, '2026-11-26 13:37:54'),
+('40', '3', '1', 'lieu', 'Le lieu de tournage « Lieu Test QA » a été supprimé', 'par Administrateur CinéGest', '/admin/lieux', 'map-pin', 'secondary', NULL, '2026-11-26 13:37:54');
+
+-- activity_logs (206 lignes)
+INSERT INTO `activity_logs` (`id`, `user_id`, `action`, `subject_type`, `subject_id`, `description`, `ip`, `user_agent`, `created_at`) VALUES
+('1', '1', 'login', NULL, NULL, 'Connexion réussie', '127.0.0.1', NULL, '2026-11-25 13:37:35'),
+('2', '1', 'create', NULL, NULL, 'Le film « Code Akwaba » a été créé', '127.0.0.1', NULL, '2026-11-25 14:17:35'),
+('3', '1', 'update', NULL, NULL, 'Casting de « Nuit Blanche à Treichville » mis à jour', '127.0.0.1', NULL, '2026-11-25 15:37:35'),
+('4', '1', 'security', NULL, NULL, 'Double authentification activée', '127.0.0.1', NULL, '2026-11-25 17:07:35'),
+('5', '1', 'create', NULL, NULL, 'Le contrat « CTR-2026-0001 » a été créé', '127.0.0.1', NULL, '2026-11-25 17:57:35'),
+('6', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-25 21:14:37'),
+('7', '1', 'create', 'lieux', '13', 'Le lieu de tournage « Port de San-P?dro » a été créé', '::1', 'curl/8.23.0', '2026-11-25 21:15:08'),
+('8', '1', 'create', 'films', '15', 'Le film « Film-Test-CRUD » a été créé', '::1', 'curl/8.23.0', '2026-11-25 21:15:10'),
+('9', '1', 'update', 'films', '15', 'Casting de « Film-Test-CRUD » : ajout de H?ro?ne', '::1', 'curl/8.23.0', '2026-11-25 21:15:11'),
+('10', '1', 'update', 'films', '15', 'Équipe affectée au film « Film-Test-CRUD »', '::1', 'curl/8.23.0', '2026-11-25 21:15:12'),
+('11', '1', 'create', 'contrats', '79', 'Le contrat « CTR-2026-0079 » a été créé', '::1', 'curl/8.23.0', '2026-11-25 21:15:15'),
+('12', '1', 'delete', 'contrats', '79', 'Le contrat « CTR-2026-0079 » a été supprimé', '::1', 'curl/8.23.0', '2026-11-25 21:15:17'),
+('13', '1', 'delete', 'films', '15', 'Le film « Film-Test-CRUD » a été supprimé', '::1', 'curl/8.23.0', '2026-11-25 21:15:17'),
+('14', '1', 'update', 'lieux', '13', 'Le lieu de tournage « Port de San-P?dro » a été modifié', '::1', 'curl/8.23.0', '2026-11-25 21:15:35'),
+('15', '1', 'create', 'films', '16', 'Le film « Film-Test-2 » a été créé', '::1', 'curl/8.23.0', '2026-11-25 21:15:35'),
+('16', '1', 'update', 'films', '16', 'Casting de « Film-Test-2 » : ajout de Heroine', '::1', 'curl/8.23.0', '2026-11-25 21:15:36'),
+('17', '1', 'create', 'scenes', '99', 'La scène « Scène 1 — Ouverture » a été créée', '::1', 'curl/8.23.0', '2026-11-25 21:15:36'),
+('18', '1', 'update', 'scenes', '99', 'Acteurs de la scène « Ouverture » mis à jour', '::1', 'curl/8.23.0', '2026-11-25 21:15:38'),
+('19', '1', 'delete', 'films', '16', 'Le film « Film-Test-2 » a été supprimé', '::1', 'curl/8.23.0', '2026-11-25 21:15:39'),
+('20', '1', 'delete', 'lieux', '13', 'Le lieu de tournage « Port autonome » a été supprimé', '::1', 'curl/8.23.0', '2026-11-25 21:15:39'),
+('21', '1', 'create', 'lieux', '14', 'Le lieu de tournage « ?cran P?dro » a été créé', '::1', 'curl/8.23.0', '2026-11-25 21:15:51'),
+('22', '1', 'delete', 'lieux', '14', 'Le lieu de tournage « ?cran P?dro » a été supprimé', '::1', 'curl/8.23.0', '2026-11-25 21:15:52'),
+('23', '1', 'create', 'lieux', '15', 'Le lieu de tournage « Écran Pédro Kôrô » a été créé', '::1', 'curl/8.23.0', '2026-11-25 21:16:03'),
+('24', '1', 'delete', 'lieux', '15', 'Le lieu de tournage « Écran Pédro Kôrô » a été supprimé', '::1', 'curl/8.23.0', '2026-11-25 21:16:04'),
+('25', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-25 21:16:25'),
+('26', '2', 'login', 'user', '2', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-25 21:16:28'),
+('27', '2', 'security', 'users', '2', 'Double authentification activée', '::1', 'curl/8.23.0', '2026-11-25 21:16:31'),
+('28', '2', 'logout', 'user', '2', 'Déconnexion', '::1', 'curl/8.23.0', '2026-11-25 21:16:32'),
+('29', '2', 'login', 'user', '2', 'Connexion réussie (double authentification)', '::1', 'curl/8.23.0', '2026-11-25 21:16:34'),
+('30', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-25 21:46:00'),
+('31', '2', 'login', 'user', '2', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-25 21:46:01'),
+('32', '2', 'update', 'contrats', '5', 'Le contrat « CTR-2026-0005 » a été modifié', '::1', 'curl/8.23.0', '2026-11-25 21:46:03'),
+('33', '2', 'update', 'films', '3', 'Casting de « Le Dernier Griot » : ajout de Le Messager', '::1', 'curl/8.23.0', '2026-11-25 21:46:04'),
+('34', '2', 'update', 'films', '3', 'Casting de « Le Dernier Griot » : retrait d\'un acteur', '::1', 'curl/8.23.0', '2026-11-25 21:46:09'),
+('35', '2', 'update', 'contrats', '5', 'Le contrat « CTR-2026-0005 » a été modifié', '::1', 'curl/8.23.0', '2026-11-25 21:46:09'),
+('36', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-25 21:55:28'),
+('37', NULL, 'login_failed', NULL, NULL, 'Échec de connexion pour admin@cinegest.local', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-26 12:35:06'),
+('38', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 12:35:13'),
+('39', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-26 12:36:02'),
+('40', '1', 'logout', 'user', '1', 'Déconnexion', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-26 12:39:11'),
+('41', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-26 12:39:51'),
+('42', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 12:46:11'),
+('43', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 12:46:12'),
+('44', '1', 'view', 'contrats', '1', 'Impression du contrat CTR-2026-0001', '::1', 'curl/8.23.0', '2026-11-26 12:47:34'),
+('45', '1', 'view', 'contrats', '4', 'Impression du contrat CTR-2026-0004', '::1', 'curl/8.23.0', '2026-11-26 12:47:34'),
+('46', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 12:48:16'),
+('47', '2', 'login', 'user', '2', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 12:48:16'),
+('48', '3', 'login', 'user', '3', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 12:48:17'),
+('49', '4', 'login', 'user', '4', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 12:48:17'),
+('50', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 12:48:32');
+INSERT INTO `activity_logs` (`id`, `user_id`, `action`, `subject_type`, `subject_id`, `description`, `ip`, `user_agent`, `created_at`) VALUES
+('51', '2', 'login', 'user', '2', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 12:48:33'),
+('52', '3', 'login', 'user', '3', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 12:48:34'),
+('53', '4', 'login', 'user', '4', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 12:48:34'),
+('54', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-26 12:48:53'),
+('55', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-26 12:48:58'),
+('56', '5', 'logout', 'user', '5', 'Déconnexion', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-26 12:50:16'),
+('57', '4', 'login', 'user', '4', 'Connexion réussie', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-26 12:50:57'),
+('58', '4', 'logout', 'user', '4', 'Déconnexion', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-26 12:51:39'),
+('59', '2', 'login', 'user', '2', 'Connexion réussie', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-26 12:52:06'),
+('60', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 12:58:01'),
+('61', '2', 'login', 'user', '2', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 12:58:02'),
+('62', '3', 'login', 'user', '3', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 12:58:02'),
+('63', '4', 'login', 'user', '4', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 12:58:02'),
+('64', '2', 'view', 'contrats', '26', 'Impression du contrat CTR-2026-0026', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-26 12:59:46'),
+('65', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 13:29:55'),
+('66', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 13:29:56'),
+('67', '1', 'view', 'contrats', '1', 'Impression du contrat CTR-2026-0001', '::1', 'curl/8.23.0', '2026-11-26 13:31:47'),
+('68', '1', 'view', 'contrats', '2', 'Impression du contrat CTR-2026-0002', '::1', 'curl/8.23.0', '2026-11-26 13:31:48'),
+('69', '1', 'view', 'contrats', '3', 'Impression du contrat CTR-2026-0003', '::1', 'curl/8.23.0', '2026-11-26 13:31:49'),
+('70', '1', 'view', 'contrats', '4', 'Impression du contrat CTR-2026-0004', '::1', 'curl/8.23.0', '2026-11-26 13:31:49'),
+('71', '2', 'login', 'user', '2', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 13:32:25'),
+('72', '3', 'login', 'user', '3', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 13:32:26'),
+('73', '4', 'login', 'user', '4', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 13:32:27'),
+('74', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 13:32:28'),
+('75', '1', 'create', 'lieux', '16', 'Le lieu de tournage « Lieu Test QA » a été créé', '::1', 'curl/8.23.0', '2026-11-26 13:36:01'),
+('76', '1', 'create', 'acteurs', '25', 'L\'acteur « Jean QATEST » a été créé', '::1', 'curl/8.23.0', '2026-11-26 13:36:02'),
+('77', '1', 'create', 'films', '17', 'Le film « Film QA Test » a été créé', '::1', 'curl/8.23.0', '2026-11-26 13:36:04'),
+('78', '1', 'create', 'equipes', '9', 'L\'équipe technique « ?quipe QA » a été créée', '::1', 'curl/8.23.0', '2026-11-26 13:36:39'),
+('79', '1', 'create', 'scenes', '100', 'La scène « Scène 1 — Sc?ne QA » a été créée', '::1', 'curl/8.23.0', '2026-11-26 13:36:41'),
+('80', '1', 'create', 'contrats', '80', 'Le contrat « CTR-2026-0079 » a été créé', '::1', 'curl/8.23.0', '2026-11-26 13:36:42'),
+('81', '1', 'update', 'films', '17', 'Le film « Film QA Test » a été modifié', '::1', 'curl/8.23.0', '2026-11-26 13:36:58'),
+('82', '1', 'delete', 'contrats', '80', 'Le contrat « CTR-2026-0079 » a été supprimé', '::1', 'curl/8.23.0', '2026-11-26 13:37:49'),
+('83', '1', 'delete', 'scenes', '100', 'La scène « Scène 1 — Sc?ne QA » a été supprimée', '::1', 'curl/8.23.0', '2026-11-26 13:37:50'),
+('84', '1', 'delete', 'films', '17', 'Le film « Film QA Test modifié » a été supprimé', '::1', 'curl/8.23.0', '2026-11-26 13:37:51'),
+('85', '1', 'delete', 'equipes', '9', 'L\'équipe technique « ?quipe QA » a été supprimée', '::1', 'curl/8.23.0', '2026-11-26 13:37:52'),
+('86', '1', 'delete', 'acteurs', '25', 'L\'acteur « Jean QATEST » a été supprimé', '::1', 'curl/8.23.0', '2026-11-26 13:37:53'),
+('87', '1', 'delete', 'lieux', '16', 'Le lieu de tournage « Lieu Test QA » a été supprimé', '::1', 'curl/8.23.0', '2026-11-26 13:37:54'),
+('88', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 13:42:32'),
+('89', '5', 'update', 'users', '5', 'Mise à jour du profil (espace membre)', '::1', 'curl/8.23.0', '2026-11-26 13:42:33'),
+('90', '5', 'logout', 'user', '5', 'Déconnexion', '::1', 'curl/8.23.0', '2026-11-26 13:42:38'),
+('91', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 13:43:18'),
+('92', NULL, 'login_failed', NULL, NULL, 'Échec de connexion pour admin@cinegest.local', '::1', 'curl/8.23.0', '2026-11-26 13:48:15'),
+('93', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 13:48:16'),
+('94', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 13:48:28'),
+('95', '1', 'view', 'contrats', '1', 'Impression du contrat CTR-2026-0001', '::1', 'curl/8.23.0', '2026-11-26 13:48:40'),
+('96', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 16:53:35'),
+('97', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 16:55:20'),
+('98', '2', 'login', 'user', '2', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 16:55:21'),
+('99', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 16:55:22'),
+('100', '1', 'view', 'contrats', '1', 'Impression du contrat CTR-2026-0001', '::1', 'curl/8.23.0', '2026-11-26 16:55:31');
+INSERT INTO `activity_logs` (`id`, `user_id`, `action`, `subject_type`, `subject_id`, `description`, `ip`, `user_agent`, `created_at`) VALUES
+('101', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 17:40:31'),
+('102', '2', 'login', 'user', '2', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 17:40:33'),
+('103', '3', 'login', 'user', '3', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 17:40:34'),
+('104', '4', 'login', 'user', '4', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 17:40:35'),
+('105', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 17:40:36'),
+('106', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 19:11:33'),
+('107', '2', 'login', 'user', '2', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 19:11:34'),
+('108', '3', 'login', 'user', '3', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 19:11:34'),
+('109', '4', 'login', 'user', '4', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 19:11:35'),
+('110', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 19:11:35'),
+('111', '1', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'administrateur (PDF)', '::1', 'curl/8.23.0', '2026-11-26 19:11:35'),
+('112', '1', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'administrateur (DOCX)', '::1', 'curl/8.23.0', '2026-11-26 19:11:36'),
+('113', '1', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'utilisateur (PDF)', '::1', 'curl/8.23.0', '2026-11-26 19:11:36'),
+('114', '1', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'espace pro (DOCX)', '::1', 'curl/8.23.0', '2026-11-26 19:11:36'),
+('115', '2', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'espace pro (PDF)', '::1', 'curl/8.23.0', '2026-11-26 19:11:37'),
+('116', '4', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'espace pro (DOCX)', '::1', 'curl/8.23.0', '2026-11-26 19:11:37'),
+('117', '2', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'espace pro (PDF)', '::1', 'curl/8.23.0', '2026-11-26 19:11:37'),
+('118', '4', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'espace pro (PDF)', '::1', 'curl/8.23.0', '2026-11-26 19:11:48'),
+('119', '1', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'administrateur (PDF)', '::1', 'curl/8.23.0', '2026-11-26 19:13:16'),
+('120', '1', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'administrateur (DOCX)', '::1', 'curl/8.23.0', '2026-11-26 19:13:16'),
+('121', '1', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'administrateur (DOCX)', '::1', 'curl/8.23.0', '2026-11-26 19:14:01'),
+('122', '2', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'espace pro (PDF)', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-26 19:23:00'),
+('123', '1', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'administrateur (PDF)', '::1', 'curl/8.23.0', '2026-11-26 19:41:41'),
+('124', '1', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'utilisateur (DOCX)', '::1', 'curl/8.23.0', '2026-11-26 19:41:41'),
+('125', '2', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'espace pro (PDF)', '::1', 'curl/8.23.0', '2026-11-26 19:41:41'),
+('126', '4', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'espace pro (DOCX)', '::1', 'curl/8.23.0', '2026-11-26 19:41:41'),
+('127', '2', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'espace pro (PDF)', '::1', 'curl/8.23.0', '2026-11-26 19:41:42'),
+('128', '2', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'espace pro (PDF)', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-26 19:49:26'),
+('129', '2', 'login', 'user', '2', 'Connexion réussie', '::1', 'TestAgent', '2026-11-26 19:58:17'),
+('130', '2', 'logout', NULL, NULL, 'Déconnexion automatique : votre session a expiré après 0 minute d\'inactivité', NULL, NULL, '2026-11-26 19:58:33'),
+('131', '2', 'login', 'user', '2', 'Connexion réussie', '::1', 'TestAgent', '2026-11-26 19:58:33'),
+('132', '2', 'logout', NULL, NULL, 'Déconnexion automatique : votre session a été fermée par sécurité', NULL, NULL, '2026-11-26 19:58:54'),
+('133', '2', 'login', 'user', '2', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 19:59:06'),
+('134', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 19:59:52'),
+('135', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 19:59:52'),
+('136', '1', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'administrateur (PDF)', '::1', 'curl/8.23.0', '2026-11-26 19:59:53'),
+('137', '1', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'administrateur (DOCX)', '::1', 'curl/8.23.0', '2026-11-26 19:59:53'),
+('138', '1', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'utilisateur (PDF)', '::1', 'curl/8.23.0', '2026-11-26 19:59:53'),
+('139', '2', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'espace pro (PDF)', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-26 20:01:10'),
+('140', '2', 'logout', NULL, NULL, 'Déconnexion automatique : votre session a expiré après 30 minutes d\'inactivité', NULL, NULL, '2026-11-26 21:11:44'),
+('141', '2', 'login', 'user', '2', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 21:16:13'),
+('142', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 21:16:14'),
+('143', NULL, 'login_failed', NULL, NULL, 'Échec de connexion pour producteur@cinegest.local', '::1', 'curl/8.23.0', '2026-11-26 21:16:14'),
+('144', NULL, 'login_failed', NULL, NULL, 'Échec de connexion pour producteur@cinegest.local', '::1', 'curl/8.23.0', '2026-11-26 21:16:24'),
+('145', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-26 21:24:18'),
+('146', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-26 21:28:56'),
+('147', '1', 'logout', 'user', '1', 'Déconnexion', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-26 21:29:07'),
+('148', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-26 21:29:34'),
+('149', '5', 'logout', NULL, NULL, 'Déconnexion automatique : vous avez été déconnecté après 30 minutes sans activité', NULL, NULL, '2026-11-27 00:13:16'),
+('150', NULL, 'login_failed', NULL, NULL, 'Échec de connexion pour admin@admin.me', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-27 19:31:07');
+INSERT INTO `activity_logs` (`id`, `user_id`, `action`, `subject_type`, `subject_id`, `description`, `ip`, `user_agent`, `created_at`) VALUES
+('151', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-27 19:31:36'),
+('152', '1', 'update', 'films', '14', 'Le film « Les Masques de Man » a été modifié', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-27 19:33:17'),
+('153', '1', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'administrateur (PDF)', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-27 19:33:41'),
+('154', '1', 'logout', 'user', '1', 'Déconnexion', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-27 20:16:54'),
+('155', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 00:37:19'),
+('156', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-29 00:52:01'),
+('157', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'Test', '2026-11-29 01:00:39'),
+('158', '1', 'create', 'films', '20', 'Saison 2 ajoutée à « Akwaba Hôtel »', '::1', 'Test', '2026-11-29 01:00:40'),
+('159', '1', 'create', 'films', '20', 'Épisode S2E1 « Épisode de test » ajouté à « Akwaba Hôtel »', '::1', 'Test', '2026-11-29 01:00:40'),
+('160', '1', 'delete', 'films', '20', 'Épisode supprimé de « Akwaba Hôtel »', '::1', 'Test', '2026-11-29 01:00:40'),
+('161', '1', 'delete', 'films', '20', 'Saison supprimée de « Akwaba Hôtel »', '::1', 'Test', '2026-11-29 01:00:40'),
+('162', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-29 01:02:32'),
+('163', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-29 01:02:33'),
+('164', '1', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'administrateur (PDF)', '::1', 'curl/8.23.0', '2026-11-29 01:02:39'),
+('165', '1', 'logout', NULL, NULL, 'Déconnexion automatique : vous avez été déconnecté après 30 minutes sans activité', NULL, NULL, '2026-11-29 01:39:55'),
+('166', '5', 'logout', NULL, NULL, 'Déconnexion automatique : vous avez été déconnecté après 30 minutes sans activité', NULL, NULL, '2026-11-29 01:51:52'),
+('167', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'Test', '2026-11-29 01:54:27'),
+('168', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'Test', '2026-11-29 01:54:27'),
+('169', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-29 01:54:41'),
+('170', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 01:56:26'),
+('171', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-29 01:58:40'),
+('172', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-29 01:59:45'),
+('173', '5', 'logout', 'user', '5', 'Déconnexion', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 02:00:42'),
+('174', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 02:02:06'),
+('175', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'Test', '2026-11-29 02:12:07'),
+('176', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-29 02:12:27'),
+('177', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-29 03:03:56'),
+('178', '2', 'login', 'user', '2', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-29 03:03:56'),
+('179', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-29 03:03:57'),
+('180', '5', 'logout', NULL, NULL, 'Déconnexion automatique : vous avez été déconnecté après 30 minutes sans activité', NULL, NULL, '2026-11-29 03:44:11'),
+('181', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-29 06:43:58'),
+('182', '2', 'login', 'user', '2', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-29 06:43:58'),
+('183', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-29 06:43:58'),
+('184', '1', 'view', 'contrats', '1', 'Impression du contrat CTR-2026-0001', '::1', 'curl/8.23.0', '2026-11-29 06:45:06'),
+('185', '1', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'administrateur (PDF)', '::1', 'curl/8.23.0', '2026-11-29 06:48:45'),
+('186', '1', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'administrateur (DOCX)', '::1', 'curl/8.23.0', '2026-11-29 06:48:46'),
+('187', '1', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'administrateur (PDF)', '::1', 'curl/8.23.0', '2026-11-29 06:53:10'),
+('188', '1', 'view', NULL, NULL, 'Téléchargement du guide : Guide de l\'administrateur (DOCX)', '::1', 'curl/8.23.0', '2026-11-29 06:53:11'),
+('189', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-11-29 15:13:14'),
+('190', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 16:29:33'),
+('191', '1', 'update', 'acteurs', '4', 'L\'acteur « Ibrahim Sékou BAMBA » a été modifié', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 16:37:30'),
+('192', '1', 'update', 'acteurs', '24', 'L\'acteur « Nafissatou DIABATÉ » a été modifié', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 16:37:57'),
+('193', '1', 'update', 'acteurs', '2', 'L\'acteur « Moussa DIALLO » a été modifié', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 16:39:17'),
+('194', '1', 'update', 'acteurs', '13', 'L\'acteur « Jean-Patrick GBAGBO » a été modifié', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 16:39:40'),
+('195', '1', 'update', 'acteurs', '11', 'L\'acteur « Kwame MENSAH » a été modifié', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 16:40:34'),
+('196', '1', 'update', 'acteurs', '5', 'L\'acteur « Christelle N\'GUESSAN » a été modifié', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 16:42:03'),
+('197', '1', 'update', 'acteurs', '20', 'L\'acteur « Ousmane NDIAYE » a été modifié', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 16:44:01'),
+('198', '1', 'update', 'acteurs', '7', 'L\'acteur « Serge MBALLA » a été modifié', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 16:44:31'),
+('199', '1', 'update', 'acteurs', '15', 'L\'acteur « Lassina KONÉ » a été modifié', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 16:45:30'),
+('200', '1', 'update', 'acteurs', '6', 'L\'acteur « Rasmané OUÉDRAOGO » a été modifié', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 16:46:20');
+INSERT INTO `activity_logs` (`id`, `user_id`, `action`, `subject_type`, `subject_id`, `description`, `ip`, `user_agent`, `created_at`) VALUES
+('201', '1', 'update', 'acteurs', '23', 'L\'acteur « Abdoulaye SANOGO » a été modifié', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 16:47:20'),
+('202', '1', 'update', 'acteurs', '14', 'L\'acteur « Ndèye Khady SOW » a été modifié', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 16:48:09'),
+('203', '1', 'update', 'acteurs', '3', 'L\'acteur « Fatoumata TOURÉ » a été modifié', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 16:49:05'),
+('204', '1', 'update', 'acteurs', '18', 'L\'acteur « Salif TRAORÉ » a été modifié', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 16:50:34'),
+('205', '1', 'update', 'acteurs', '9', 'L\'acteur « Konan Désiré YAO » a été modifié', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 16:51:43'),
+('206', '1', 'logout', NULL, NULL, 'Déconnexion automatique : vous avez été déconnecté après 30 minutes sans activité', NULL, NULL, '2026-11-29 17:41:42');
+
+-- Tables livrées vides : login_attempts, news_seen
 
 SET FOREIGN_KEY_CHECKS = 1;
+
+-- Fin du script.

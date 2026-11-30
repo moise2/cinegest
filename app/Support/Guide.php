@@ -522,6 +522,43 @@ final class Guide
         ];
     }
 
+    /**
+     * Manuel utilisateur complet remis au client : installation, site public, espace de gestion
+     * et questions fréquentes réunies en un seul document.
+     */
+    public static function complete(): array
+    {
+        $install = [
+            'installer' => [
+                'title' => 'Installer et ouvrir Cinégest', 'icon' => 'download', 'perm' => null,
+                'lead'  => 'Mise en route sur un poste équipé de XAMPP, comptes de démonstration.',
+                'intro' => 'Cinégest fonctionne dans un environnement XAMPP standard (Apache, PHP 8 et MySQL/MariaDB), sans aucune bibliothèque ni logiciel supplémentaire. L\'installation prend quelques minutes.',
+                'steps' => [
+                    'Copiez le dossier **site** dans le dossier web de XAMPP et renommez-le **cinegest** : `C:\xampp\htdocs\cinegest`.',
+                    'Ouvrez le **XAMPP Control Panel** et démarrez **Apache** et **MySQL**.',
+                    'Créez la base de données : dans **MySQL Workbench**, ouvrez le fichier `database.sql` (File › Open SQL Script) puis cliquez sur l\'éclair **Execute** ; ou, dans **phpMyAdmin** (`http://localhost/phpmyadmin`), onglet **Importer**, choisissez `database.sql` puis **Importer**. La base « cinegest » est créée avec toutes ses tables et les données de démonstration.',
+                    'Ouvrez le site : `http://localhost/cinegest/`. L\'espace de gestion se trouve à l\'adresse `http://localhost/cinegest/connexion`.',
+                    'Au premier affichage, le fichier de configuration `.env` est créé automatiquement. Si votre MySQL utilise un autre mot de passe ou un autre port, modifiez les lignes `DB_PASSWORD` et `DB_PORT` de ce fichier.',
+                ],
+                'table' => ['head' => ['Compte de démonstration', 'E-mail', 'Mot de passe'], 'rows' => [
+                    ['Super administrateur', 'admin@cinegest.local', 'Admin@12345'],
+                    ['Producteur', 'producteur@cinegest.local', 'Password@123'],
+                    ['Régisseur', 'regisseur@cinegest.local', 'Password@123'],
+                    ['Chargé RH & casting', 'rh@cinegest.local', 'Password@123'],
+                    ['Membre du site (lecteur)', 'lecteur@cinegest.local', 'Password@123'],
+                ]],
+                'shots' => [['login', 'Écran de connexion']],
+                'warn'  => ['Changez les mots de passe de démonstration avant toute utilisation réelle (Mon profil › Sécurité & 2FA).'],
+            ],
+        ];
+        $member = self::member();
+        $staff = self::staff();
+        $faq = array_merge($member['m-faq']['faq'] ?? [], $staff['faq']['faq'] ?? []);
+        unset($member['m-faq'], $staff['faq'], $staff['site']);
+        $staff['faq'] = ['title' => 'Questions fréquentes', 'icon' => 'info', 'perm' => null, 'lead' => 'Les réponses aux situations les plus courantes, sur le site et dans l\'espace de gestion.', 'intro' => '', 'faq' => $faq];
+        return $install + $member + $staff;
+    }
+
     /** Filtre les sections selon un ensemble de permissions. */
     public static function forPermissions(array $sections, array $perms, bool $super): array
     {

@@ -35,6 +35,7 @@ final class GuideDocument
             $prepared[] = $s;
         }
         return match ($kind) {
+            'complet' => new self('complet', 'Manuel utilisateur', 'Cinégest — gestion de production cinématographique', 'Installation, site public, espace membre et espace de gestion : films, séries, acteurs, scènes, lieux de tournage, équipes techniques, contrats, comptes et droits.', 'Toute l\'équipe et les membres', $prepared, [], true, 'site-home', 'manuel_utilisateur'),
             'member' => new self('member', 'Guide de l\'utilisateur', 'Le site Cinégest et votre espace membre', 'Découvrez le site, recherchez vos films, suivez nos productions et gérez votre compte et vos favoris.', 'Membre du site', $prepared, [], false, 'site-home', 'Guide-utilisateur-Cinegest'),
             'admin'  => new self('admin', 'Guide de l\'administrateur', 'Manuel complet de l\'espace pro', 'Toutes les fonctionnalités de Cinégest : production, casting, contrats, comptes, droits, traçabilité et administration technique.', $profile, $prepared, $matrix, true, 'dashboard', 'Guide-administrateur-Cinegest'),
             default  => new self('role', 'Guide de l\'espace pro', 'Profil ' . $profile, $description !== '' ? $description : 'Les fonctionnalités de l\'espace pro accessibles à votre profil.', $profile, $prepared, $matrix, $super, $super ? 'dashboard' : 'dashboard-prod', 'Guide-' . self::slug($profile) . '-Cinegest'),

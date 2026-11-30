@@ -438,7 +438,12 @@ final class PdfWriter
     private function table(array $t): void
     {
         $cw = self::W - self::L - self::R;
-        $cols = count($t['head']) === 1 ? [$cw] : [170, $cw - 170];
+        $n = count($t['head']);
+        $cols = match (true) {
+            $n === 1 => [$cw],
+            $n === 2 => [170, $cw - 170],
+            default  => array_merge([150], array_fill(0, $n - 1, ($cw - 150) / ($n - 1))),
+        };
         $this->need(26 + 2 * 26);
         $this->y += 4;
         $this->rect(self::L, $this->y, $cw, 22, self::NAVY);

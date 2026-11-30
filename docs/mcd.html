@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>MCD Cinégest</title>
+<style>
+@font-face { font-family: Pop; src: url('file:///C:/Users/gitan/Documents/projet/cinegest/resources/fonts/Poppins-Regular.ttf'); font-weight: 400; }
+@font-face { font-family: Pop; src: url('file:///C:/Users/gitan/Documents/projet/cinegest/resources/fonts/Poppins-SemiBold.ttf'); font-weight: 600; }
+:root { --ink: #16203a; --line: #5b6478; --red: #b3121f; --paper: #f6f4ef; }
+* { box-sizing: border-box; margin: 0; }
+html, body { background: var(--paper); }
+body { width: 3360px; height: 1980px; position: relative; font-family: Pop, 'Segoe UI', sans-serif; color: var(--ink); overflow: hidden; }
+svg { position: absolute; inset: 0; }
+.ent, .asc { position: absolute; transform: translate(-50%, -50%); background: #fff; }
+.ent { min-width: 236px; border: 2px solid var(--ink); box-shadow: 6px 6px 0 rgba(22, 32, 58, .08); }
+.ent h3 { padding: 9px 16px 8px; background: var(--ink); color: #fff; font-size: 15px; font-weight: 600; letter-spacing: .1em; }
+.ent ul { list-style: none; padding: 10px 16px 12px; }
+.ent li { font-size: 13.5px; line-height: 1.55; white-space: nowrap; }
+.ent li.id { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.asc { min-width: 150px; border: 2px solid var(--red); border-radius: 999px; text-align: center; padding: 9px 26px; }
+.asc.has-att { border-radius: 26px; padding: 9px 22px 10px; }
+.asc b { display: block; font-size: 13.5px; font-weight: 600; letter-spacing: .06em; color: var(--red); }
+.asc i { display: block; margin-top: 6px; padding-top: 6px; border-top: 1px solid #f0c9cc; font-style: normal; font-size: 12.5px; line-height: 1.5; white-space: nowrap; }
+.card { position: absolute; transform: translate(-50%, -50%); font-size: 13px; font-weight: 600; color: var(--ink); background: var(--paper); padding: 0 4px; line-height: 1.2; white-space: nowrap; }
+.xt { position: absolute; transform: translate(-50%, -50%); width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--red); background: #fff; display: grid; place-items: center; font-size: 13px; font-weight: 600; color: var(--red); }
+.head { position: absolute; left: 48px; top: 40px; }
+.head small { display: block; font-size: 14px; font-weight: 600; letter-spacing: .22em; color: var(--red); text-transform: uppercase; }
+.head h1 { font-size: 40px; font-weight: 600; letter-spacing: -.01em; margin-top: 6px; }
+.head p { font-size: 16px; color: #555d6e; margin-top: 4px; }
+.zone { position: absolute; font-size: 13px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: #8a91a1; }
+.legend { position: absolute; left: 48px; bottom: 36px; display: flex; gap: 34px; align-items: center; font-size: 14px; color: #3a4256; padding: 16px 22px; background: #fff; border: 1px solid #dcd8cf; }
+.legend span { display: inline-flex; align-items: center; gap: 10px; }
+.legend .k { font-weight: 600; color: var(--ink); }
+.legend .e { width: 26px; height: 16px; border: 2px solid var(--ink); border-top-width: 6px; }
+.legend .a { width: 34px; height: 18px; border: 2px solid var(--red); border-radius: 99px; }
+.legend .x { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--red); font-size: 9px; font-weight: 600; color: var(--red); display: grid; place-items: center; }
+</style>
+</head>
+<body>
+<svg id="lines"></svg>
+
+<div class="head">
+  <small>Cinégest · Merise</small>
+  <h1>Modèle conceptuel de données</h1>
+  <p>Production cinématographique — 14 entités, 21 associations</p>
+</div>
+
+<div id="root"></div>
+
+<div class="legend">
+  <span><i class="e"></i> Entité (identifiant souligné)</span>
+  <span><i class="a"></i> Association (et ses attributs)</span>
+  <span><span class="k">0,1</span> au plus un</span>
+  <span><span class="k">1,1</span> exactement un</span>
+  <span><span class="k">0,n</span> zéro ou plusieurs</span>
+  <span><span class="k">1,n</span> au moins un</span>
+  <span><i class="x">XT</i> exclusion + totalité : un contrat est signé soit par un acteur, soit par un technicien</span>
+</div>
+
+<script>
+const E = {
+  FILM:        [1150, 650, ['id_film', 'titre', 'genre', 'type_production', 'synopsis', 'thèmes', 'accroche', 'durée', 'budget', 'date_début_tournage', 'date_sortie', 'statut', 'affiche', 'bande_annonce', 'publié', 'à_la_une']],
+  ACTEUR:      [1150, 1430, ['id_acteur', 'nom', 'prénoms', 'date_naissance', 'nationalité', 'biographie', 'photo']],
+  SCÈNE:       [740, 1060, ['id_scène', 'numéro', 'intitulé', 'description', 'durée_prévue', 'date_tournage', 'statut']],
+  LIEU_TOURNAGE: [330, 1060, ['id_lieu', 'nom_lieu', 'adresse', 'ville', 'pays', 'type_lieu', 'description', 'image']],
+  SAISON:      [330, 450, ['id_saison', 'numéro', 'titre', 'synopsis', 'année']],
+  ÉPISODE:     [330, 1640, ['id_épisode', 'numéro', 'titre', 'résumé', 'durée', 'date_diffusion', 'réalisateur', 'statut']],
+  CONTRAT:     [1720, 1060, ['id_contrat', 'référence', 'type_contrat', 'date_début', 'date_fin', 'durée_jours', 'rémunération', 'statut', 'notes']],
+  TECHNICIEN:  [2230, 1060, ['id_technicien', 'nom', 'prénoms', 'spécialité', 'téléphone', 'email']],
+  ÉQUIPE_TECHNIQUE: [2230, 590, ['id_équipe', 'nom_équipe', 'département', 'description']],
+  UTILISATEUR: [2770, 650, ['id_utilisateur', 'nom', 'email', 'mot_de_passe', 'téléphone', 'avatar', 'actif', 'double_authentification', 'dernière_connexion']],
+  RÔLE:        [2770, 1170, ['id_rôle', 'nom', 'description', 'couleur', 'système']],
+  PERMISSION:  [2770, 1560, ['id_permission', 'nom', 'module']],
+  NOTIFICATION:[3200, 420, ['id_notification', 'type', 'titre', 'contenu', 'lien', 'lue_le']],
+  JOURNAL_ACTIVITÉ: [3200, 960, ['id_journal', 'action', 'objet', 'description', 'adresse_ip', 'navigateur', 'date']],
+};
+// [nom, x, y, attributs, [[entité, cardinalité, points intermédiaires?], ...]]
+const A = [
+  ['JOUER', 1150, 1060, ['nom_personnage', 'type_rôle', 'description_personnage'], [['FILM', '0,n'], ['ACTEUR', '0,n']]],
+  ['COMPORTER', 760, 770, [], [['FILM', '0,n'], ['SCÈNE', '1,1']]],
+  ['APPARAÎTRE', 760, 1350, [], [['SCÈNE', '0,n'], ['ACTEUR', '0,n']]],
+  ['SE_TOURNER', 535, 1060, [], [['SCÈNE', '1,1'], ['LIEU_TOURNAGE', '0,n']]],
+  ['COMPTER', 760, 450, [], [['FILM', '0,n'], ['SAISON', '1,1']]],
+  ['CONTENIR', 110, 1060, [], [['SAISON', '0,n'], ['ÉPISODE', '1,1']]],
+  ['FIGURER', 760, 1660, [], [['ÉPISODE', '0,n'], ['ACTEUR', '0,n']]],
+  ['CONCERNER', 1450, 830, [], [['FILM', '0,n'], ['CONTRAT', '1,1']]],
+  ['SIGNER', 1450, 1300, [], [['CONTRAT', '0,1'], ['ACTEUR', '0,n']]],
+  ['ENGAGER', 1975, 1060, [], [['CONTRAT', '0,1'], ['TECHNICIEN', '0,n']]],
+  ['APPARTENIR', 2230, 830, [], [['TECHNICIEN', '1,1'], ['ÉQUIPE_TECHNIQUE', '0,n']]],
+  ['TRAVAILLER_SUR', 1720, 560, [], [['FILM', '0,n'], ['ÉQUIPE_TECHNIQUE', '0,n']]],
+  ['NOTER', 1990, 345, ['note', 'date_note'], [['UTILISATEUR', '0,n'], ['FILM', '0,n']]],
+  ['FAVORI_FILM', 1990, 185, ['date_ajout'], [['UTILISATEUR', '0,n'], ['FILM', '0,n']]],
+  ['FAVORI_ACTEUR', 1720, 1760, ['date_ajout'], [['ACTEUR', '0,n'], ['UTILISATEUR', '0,n', [[2500, 1760], [2500, 760]]]]],
+  ['POSSÉDER', 2770, 935, [], [['UTILISATEUR', '1,n'], ['RÔLE', '0,n']]],
+  ['ACCORDER', 2770, 1370, [], [['RÔLE', '0,n'], ['PERMISSION', '0,n']]],
+  ['RECEVOIR', 3000, 520, [], [['NOTIFICATION', '1,1'], ['UTILISATEUR', '0,n']]],
+  ['DÉCLENCHER', 3000, 650, [], [['NOTIFICATION', '0,1', [[3200, 650]]], ['UTILISATEUR', '0,n']]],
+  ['EFFECTUER', 3000, 820, [], [['JOURNAL_ACTIVITÉ', '0,1'], ['UTILISATEUR', '0,n']]],
+];
+
+const root = document.getElementById('root');
+const rect = {};
+for (const [name, [x, y, atts]] of Object.entries(E)) {
+  const d = document.createElement('div');
+  d.className = 'ent';
+  d.style.left = x + 'px'; d.style.top = y + 'px';
+  d.innerHTML = `<h3>${name}</h3><ul>${atts.map((a, i) => `<li${i === 0 ? ' class="id"' : ''}>${a}</li>`).join('')}</ul>`;
+  root.appendChild(d);
+}
+const arect = {};
+for (const [name, x, y, atts] of A) {
+  const d = document.createElement('div');
+  d.className = 'asc' + (atts.length ? ' has-att' : '');
+  d.style.left = x + 'px'; d.style.top = y + 'px';
+  d.innerHTML = `<b>${name}</b>${atts.length ? `<i>${atts.join('<br>')}</i>` : ''}`;
+  root.appendChild(d);
+  arect[name] = d;
+}
+const ns = 'http://www.w3.org/2000/svg';
+const svg = document.getElementById('lines');
+svg.setAttribute('width', 3360); svg.setAttribute('height', 1980);
+const boxes = {};
+document.querySelectorAll('.ent').forEach((d) => { const r = d.getBoundingClientRect(); boxes[d.querySelector('h3').textContent] = r; });
+
+// Point où le segment (p → centre de r) sort du rectangle r
+function exitPoint(p, r) {
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  const dx = p[0] - cx, dy = p[1] - cy;
+  const tx = dx !== 0 ? (r.width / 2) / Math.abs(dx) : Infinity;
+  const ty = dy !== 0 ? (r.height / 2) / Math.abs(dy) : Infinity;
+  const t = Math.min(tx, ty);
+  return [cx + dx * t, cy + dy * t];
+}
+function line(points, dashed) {
+  const pl = document.createElementNS(ns, 'polyline');
+  pl.setAttribute('points', points.map((p) => p.join(',')).join(' '));
+  pl.setAttribute('fill', 'none');
+  pl.setAttribute('stroke', dashed ? '#b3121f' : '#5b6478');
+  pl.setAttribute('stroke-width', dashed ? 1.6 : 1.8);
+  if (dashed) pl.setAttribute('stroke-dasharray', '6 5');
+  svg.appendChild(pl);
+}
+for (const [name, x, y, , legs] of A) {
+  for (const [ent, card, via] of legs) {
+    const r = boxes[ent];
+    const c = [r.left + r.width / 2, r.top + r.height / 2];
+    const pts = [[x, y], ...(via || [])];
+    const last = pts[pts.length - 1];
+    const ex = exitPoint(last, r);
+    line([...pts, ex]);
+    // étiquette de cardinalité : près de l'entité, décalée du trait
+    const dx = last[0] - ex[0], dy = last[1] - ex[1], len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len, uy = dy / len;
+    const lx = ex[0] + ux * 24 + (-uy) * 15, ly = ex[1] + uy * 24 + ux * 15;
+    const l = document.createElement('div');
+    l.className = 'card'; l.textContent = card;
+    l.style.left = lx + 'px'; l.style.top = ly + 'px';
+    root.appendChild(l);
+  }
+}
+// Contrainte XT entre SIGNER et ENGAGER
+const xt = [1880, 1250];
+const xd = document.createElement('div'); xd.className = 'xt'; xd.textContent = 'XT';
+xd.style.left = xt[0] + 'px'; xd.style.top = xt[1] + 'px'; root.appendChild(xd);
+line([xt, [1450, 1300]], true); line([xt, [1975, 1060]], true);
+
+// Zones
+const zones = [['Séries', 110, 330], ['Tournage', 110, 900], ['Casting & équipes', 1420, 1180], ['Comptes & sécurité', 2560, 300]];
+for (const [t, x, y] of zones) { const z = document.createElement('div'); z.className = 'zone'; z.textContent = t; z.style.left = x + 'px'; z.style.top = y + 'px'; }
+document.title = 'ok';
+</script>
+</body>
+</html>
