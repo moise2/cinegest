@@ -21,7 +21,7 @@ final class DatabaseSeeder
     public const ADMIN_PASSWORD = 'Admin@12345';
 
     /** Tables d'association sans colonne id. */
-    private const PIVOTS = ['jouer', 'apparaitre', 'travailler_sur', 'role_permission', 'user_role'];
+    private const PIVOTS = ['jouer', 'apparaitre', 'travailler_sur'];
 
     private array $ids = [];
     private int $contratCounter = 0;
@@ -122,28 +122,18 @@ final class DatabaseSeeder
     private function security(): void
     {
         $now = date('Y-m-d H:i:s');
-        $perms = [];
-        foreach (Lists::MODULES as $module => $moduleLabel) {
-            $actions = in_array($module, ['dashboard', 'logs'], true) ? ['view' => 'Consulter'] : Lists::ACTIONS;
-            foreach ($actions as $action => $actionLabel) {
-                $slug = "$module.$action";
-                $perms[$slug] = $this->insert('permissions', [
-                    'name' => $actionLabel . ' — ' . $moduleLabel, 'slug' => $slug, 'module' => $module, 'created_at' => $now,
-                ]);
-            }
-        }
-
-        $roles = self::roleDefinitions(array_keys($perms));
+        // Le catalogue des permissions est défini dans le code (App\Models\Permission) ;
+        // chaque rôle enregistre la liste de ses droits dans sa colonne JSON « permissions ».
+        $perms = \App\Models\Permission::slugs();
+        $roles = self::roleDefinitions($perms);
 
         $roleIds = [];
         foreach ($roles as [$name, $slug, $desc, $color, $system, $rolePerms]) {
             $roleIds[$slug] = $this->insert('roles', [
                 'name' => $name, 'slug' => $slug, 'description' => $desc, 'color' => $color,
+                'permissions' => json_encode(array_values(array_unique($rolePerms))),
                 'is_system' => $system, 'created_at' => $now, 'updated_at' => $now,
             ]);
-            foreach (array_unique($rolePerms) as $p) {
-                $this->insert('role_permission', ['role_id' => $roleIds[$slug], 'permission_id' => $perms[$p]]);
-            }
         }
         $this->say('  OK  ' . count($perms) . ' permissions et ' . count($roles) . ' rôles');
 
@@ -155,11 +145,10 @@ final class DatabaseSeeder
             ['Jean-Marc Lago', 'lecteur@cinegest.local', self::DEMO_PASSWORD, 'lecteur'],
         ];
         foreach ($users as [$name, $email, $password, $role]) {
-            $id = $this->insert('users', [
-                'name' => $name, 'email' => $email, 'password' => password_hash($password, PASSWORD_DEFAULT),
+            $this->insert('users', [
+                'name' => $name, 'email' => $email, 'role_id' => $roleIds[$role], 'password' => password_hash($password, PASSWORD_DEFAULT),
                 'is_active' => 1, 'created_at' => $now, 'updated_at' => $now,
             ]);
-            $this->insert('user_role', ['user_id' => $id, 'role_id' => $roleIds[$role]]);
         }
         $this->say('  OK  ' . count($users) . ' comptes utilisateurs');
     }

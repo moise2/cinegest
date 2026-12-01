@@ -92,7 +92,7 @@ php bin/console install [--no-demo]          # installation complète
 php bin/console migrate                      # applique les nouvelles migrations
 php bin/console migrate:fresh --seed         # repart de zéro (supprime les données)
 php bin/console db:seed [--no-demo]          # rôles, permissions, comptes (+ démo)
-php bin/console permissions:sync             # resynchronise le catalogue de permissions
+php bin/console permissions:sync             # retire des rôles les permissions qui n'existent plus
 php bin/console key:generate                 # nouvelle APP_KEY (invalide les secrets 2FA existants)
 php bin/console serve [port]                 # serveur de développement
 ```

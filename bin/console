@@ -135,9 +135,10 @@ try {
             require_once BASE_PATH . '/database/seeds/DatabaseSeeder.php';
             $target = BASE_PATH . '/database/cinegest.sql';
             $name = str_replace('`', '', (string) Config::get('database.database', 'cinegest'));
-            $tables = ['notes', 'news_seen', 'episode_acteur', 'episodes', 'saisons', 'favoris', 'notifications', 'activity_logs', 'login_attempts', 'contrats', 'travailler_sur', 'techniciens', 'equipes_techniques',
-                'apparaitre', 'jouer', 'acteurs', 'scenes', 'lieux_tournage', 'films', 'user_role', 'role_permission',
-                'permissions', 'roles', 'users', 'migrations'];
+            $tables = ['notes', 'episode_acteur', 'episodes', 'saisons', 'favoris', 'notifications', 'activity_logs', 'contrats', 'travailler_sur', 'techniciens', 'equipes_techniques',
+                'apparaitre', 'jouer', 'acteurs', 'scenes', 'lieux_tournage', 'films', 'users', 'roles', 'migrations',
+                // anciennes tables (supprimées par la migration 000010)
+                'news_seen', 'login_attempts', 'user_role', 'role_permission', 'permissions'];
             $lines = [
                 '-- ==========================================================',
                 '--  CinéGest — base de données complète (structure + données)',
@@ -191,31 +192,24 @@ try {
             break;
 
         case 'permissions:sync':
-            Permission::syncCatalog();
-            $out($green('OK  Catalogue des permissions synchronisé.'));
+            // Le catalogue est défini dans le code : on retire seulement des rôles les droits qui n'existent plus.
+            foreach (Database::select('SELECT id, permissions FROM roles') as $r) {
+                Database::execute('UPDATE roles SET permissions = ? WHERE id = ?', [json_encode(Permission::clean(Permission::decode($r['permissions']))), $r['id']]);
+            }
+            $out($green('OK  ' . count(Permission::slugs()) . ' permissions au catalogue, rôles nettoyés.'));
             break;
 
         case 'roles:reset':
             // Réapplique la matrice de permissions par défaut aux rôles standards (les rôles personnalisés ne sont pas touchés)
             require_once BASE_PATH . '/database/seeds/DatabaseSeeder.php';
-            Permission::syncCatalog();
-            $permIds = [];
-            foreach (Database::select('SELECT id, slug FROM permissions') as $p) {
-                $permIds[$p['slug']] = (int) $p['id'];
-            }
-            foreach (DatabaseSeeder::roleDefinitions(array_keys($permIds)) as [$name, $slug, $desc, , , $rolePerms]) {
+            foreach (DatabaseSeeder::roleDefinitions(Permission::slugs()) as [$name, $slug, $desc, , , $rolePerms]) {
                 $roleId = (int) Database::scalar('SELECT id FROM roles WHERE slug = ?', [$slug]);
                 if ($roleId === 0) {
                     continue;
                 }
-                Database::execute('UPDATE roles SET description = ? WHERE id = ?', [$desc, $roleId]);
-                Database::execute('DELETE FROM role_permission WHERE role_id = ?', [$roleId]);
-                foreach (array_unique($rolePerms) as $p) {
-                    if (isset($permIds[$p])) {
-                        Database::execute('INSERT INTO role_permission (role_id, permission_id) VALUES (?, ?)', [$roleId, $permIds[$p]]);
-                    }
-                }
-                $out(sprintf('  %-22s %d permission(s)', $name, count(array_unique($rolePerms))));
+                $list = Permission::clean($rolePerms);
+                Database::execute('UPDATE roles SET description = ?, permissions = ? WHERE id = ?', [$desc, json_encode($list), $roleId]);
+                $out(sprintf('  %-22s %d permission(s)', $name, count($list)));
             }
             $out($green('OK  Permissions par défaut réappliquées.'));
             break;

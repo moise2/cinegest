@@ -9,7 +9,7 @@ $superRole = (string) config('security.super_role');
     <?php if (can('roles.create')): ?><a href="<?= e(url('/admin/roles/create')) ?>" class="btn btn-primary"><?= icon('plus') ?> Nouveau rôle</a><?php endif ?>
 <?php $this->stop() ?>
 
-<div class="alert alert-info"><?= icon('info') ?><div>Chaque rôle regroupe des <strong>permissions</strong> (consulter, créer, modifier, supprimer) par module. Un utilisateur cumule les permissions de tous ses rôles. Le rôle <strong>Super administrateur</strong> dispose de tous les droits.</div></div>
+<div class="alert alert-info"><?= icon('info') ?><div>Chaque rôle regroupe des <strong>permissions</strong> (consulter, créer, modifier, supprimer) par module. Chaque utilisateur a un rôle et en reçoit les permissions. Le rôle <strong>Super administrateur</strong> dispose de tous les droits.</div></div>
 
 <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">
     <?php foreach ($items->items as $r): ?>

@@ -109,7 +109,7 @@ final class Auth
             self::$roles = self::check()
                 ? Database::select(
                     'SELECT r.id, r.name, r.slug, r.color FROM roles r
-                     JOIN user_role ur ON ur.role_id = r.id WHERE ur.user_id = ? ORDER BY r.id',
+                     JOIN users u ON u.role_id = r.id WHERE u.id = ?',
                     [self::id()]
                 )
                 : [];
@@ -150,13 +150,10 @@ final class Auth
     {
         if (self::$permissions === null) {
             self::$permissions = self::check()
-                ? Database::column(
-                    'SELECT DISTINCT p.slug FROM permissions p
-                     JOIN role_permission rp ON rp.permission_id = p.id
-                     JOIN user_role ur ON ur.role_id = rp.role_id
-                     WHERE ur.user_id = ?',
+                ? \App\Models\Permission::decode(Database::scalar(
+                    'SELECT r.permissions FROM roles r JOIN users u ON u.role_id = r.id WHERE u.id = ?',
                     [self::id()]
-                )
+                ))
                 : [];
         }
         return self::$permissions;

@@ -43,8 +43,7 @@ final class LoginController extends Controller
         $user = Auth::validateCredentials($email, $data['password']);
 
         if ($user === null) {
-            LoginAttempt::hit($email, $ip);
-            ActivityLog::record('login_failed', "Échec de connexion pour {$email}");
+            LoginAttempt::hit($email, $ip); // journalisé dans activity_logs
             throw ValidationException::withMessage('email', 'Ces identifiants ne correspondent à aucun compte.', ['email' => $email]);
         }
 

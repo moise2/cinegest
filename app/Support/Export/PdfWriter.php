@@ -488,9 +488,11 @@ final class PdfWriter
         [$iw, $ih] = $this->registerImage($file);
         $cw = self::W - self::L - self::R;
         $w = $cw;
-        $bar = 14;
+        // Les captures de code ont déjà leur fenêtre d'éditeur : pas de barre de navigateur, et plus de hauteur pour rester lisibles.
+        $code = str_starts_with($file, 'code-');
+        $bar = $code ? 0 : 14;
         $h = $w * $ih / $iw;
-        $maxH = 262;
+        $maxH = $code ? 420 : 262;
         if ($h > $maxH) {
             $h = $maxH;
             $w = $h * $iw / $ih;
@@ -499,15 +501,19 @@ final class PdfWriter
         $x = self::L + ($cw - $w) / 2;
         $y = $this->y;
         // Ombre, barre de navigateur, capture
-        $this->rect($x + 3, $y + 6, $w, $h + $bar, [16, 21, 34], .07);
-        $this->rect($x, $y, $w, $bar, [238, 240, 245]);
-        foreach ([[255, 97, 89], [255, 189, 46], [40, 201, 65]] as $i => $c) {
-            $this->circle($x + 8 + $i * 7.5, $y + $bar / 2, 2.3, $c);
+        if (!$code) {
+            $this->rect($x + 3, $y + 6, $w, $h + $bar, [16, 21, 34], .07);
+            $this->rect($x, $y, $w, $bar, [238, 240, 245]);
+            foreach ([[255, 97, 89], [255, 189, 46], [40, 201, 65]] as $i => $c) {
+                $this->circle($x + 8 + $i * 7.5, $y + $bar / 2, 2.3, $c);
+            }
+            $this->rect($x + 34, $y + 3.5, 62, 7, [255, 255, 255]);
+            $this->text($x + 39, $y + 9, 'cinegest', 'F1', 5, [134, 146, 166]);
         }
-        $this->rect($x + 34, $y + 3.5, 62, 7, [255, 255, 255]);
-        $this->text($x + 39, $y + 9, 'cinegest', 'F1', 5, [134, 146, 166]);
         $this->image($file, $x, $y + $bar, $w, $h);
-        $this->strokeRect($x, $y, $w, $h + $bar, [213, 218, 229], 0.6);
+        if (!$code) {
+            $this->strokeRect($x, $y, $w, $h + $bar, [213, 218, 229], 0.6);
+        }
         $this->y = $y + $bar + $h + 17;
         $tw = $this->width($label . '   ', 'F2', 7.5) + $this->width($caption, 'F1', 7.5);
         $cx = self::L + ($cw - $tw) / 2;
@@ -519,7 +525,8 @@ final class PdfWriter
     private function figureHeight(string $file): float
     {
         [$iw, $ih] = $this->registerImage($file);
-        return min(262, (self::W - self::L - self::R) * $ih / $iw) + 14 + 34;
+        $code = str_starts_with($file, 'code-');
+        return min($code ? 420 : 262, (self::W - self::L - self::R) * $ih / $iw) + ($code ? 0 : 14) + 34;
     }
 
     private function callout(string $label, string $text, array $color, array $fill): void

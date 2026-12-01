@@ -11,7 +11,7 @@ use App\Core\Database;
  * Actualités (cloche du site public) déjà consultées.
  *
  * Une actualité consultée (ouverte, ou dont la fiche a été visitée) ne réapparaît plus :
- * - pour un utilisateur connecté, elle est enregistrée sur son compte (valable sur tous ses appareils) ;
+ * - pour un utilisateur connecté, elle est enregistrée sur son compte, colonne users.news_seen (valable sur tous ses appareils) ;
  * - dans tous les cas, elle est aussi mémorisée dans un cookie du navigateur, pour les visiteurs non connectés.
  */
 final class NewsSeen
@@ -31,7 +31,8 @@ final class NewsSeen
         $keys = self::fromCookie();
         if ($id = Auth::id()) {
             try {
-                $keys = array_merge($keys, Database::column('SELECT item_key FROM news_seen WHERE user_id = ?', [$id]));
+                $stored = (string) Database::scalar('SELECT news_seen FROM users WHERE id = ?', [$id]);
+                $keys = array_merge($keys, array_filter(explode('.', $stored)));
             } catch (\Throwable) {
                 // table absente : on se contente du cookie
             }
@@ -56,12 +57,12 @@ final class NewsSeen
             $_COOKIE[self::COOKIE] = implode('.', $all);
         }
         if ($id = Auth::id()) {
-            foreach ($keys as $k) {
-                try {
-                    Database::execute('INSERT IGNORE INTO news_seen (user_id, item_key) VALUES (?, ?)', [$id, $k]);
-                } catch (\Throwable) {
-                    break;
-                }
+            try {
+                $stored = array_filter(explode('.', (string) Database::scalar('SELECT news_seen FROM users WHERE id = ?', [$id])));
+                $merged = array_slice(array_values(array_unique(array_merge($stored, $keys))), -self::MAX);
+                Database::execute('UPDATE users SET news_seen = ? WHERE id = ?', [implode('.', $merged), $id]);
+            } catch (\Throwable) {
+                // colonne absente : on se contente du cookie
             }
         }
         self::$cache = null;

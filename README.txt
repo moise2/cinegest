@@ -35,7 +35,7 @@ LANCER LE PROJET (environ 5 minutes)
      puis cliquer sur l'éclair « Execute » (Ctrl+Maj+Entrée).
    - ou phpMyAdmin (http://localhost/phpmyadmin) : onglet « Importer »,
      choisir database.sql, puis « Importer ».
-   La base « cinegest » est créée automatiquement avec ses 25 tables.
+   La base « cinegest » est créée automatiquement avec ses 20 tables.
    Exécuter de nouveau le script remet la base à zéro.
 
 4. Ouvrir le site :              http://localhost/cinegest/

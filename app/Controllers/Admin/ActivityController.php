@@ -54,7 +54,7 @@ final class ActivityController extends Controller
             $byAction[$row['action']] = (int) $row['n'];
         }
         $span = Database::first('SELECT MIN(created_at) AS first_at, MAX(created_at) AS last_at, COUNT(DISTINCT ip) AS ips FROM activity_logs WHERE user_id = ?', [$id]);
-        $roles = Database::select('SELECT r.name, r.color FROM roles r JOIN user_role ur ON ur.role_id = r.id WHERE ur.user_id = ?', [$id]);
+        $roles = Database::select('SELECT r.name, r.color FROM roles r JOIN users u ON u.role_id = r.id WHERE u.id = ?', [$id]);
 
         return $this->view('admin/logs/user', [
             'account'  => $account,

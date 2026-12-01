@@ -25,7 +25,7 @@ $isSuper = $item['slug'] === config('security.super_role');
                             <?php foreach (array_keys(Lists::ACTIONS) as $action): ?>
                                 <td>
                                     <?php if (!isset($perms[$action])): ?><span class="text-muted">—</span>
-                                    <?php elseif ($isSuper || in_array((int) $perms[$action]['id'], $selected, true)): ?><span class="text-success"><?= icon('check-circle') ?></span>
+                                    <?php elseif ($isSuper || in_array($perms[$action]['slug'], $selected, true)): ?><span class="text-success"><?= icon('check-circle') ?></span>
                                     <?php else: ?><span class="text-muted"><?= icon('x') ?></span><?php endif ?>
                                 </td>
                             <?php endforeach ?>

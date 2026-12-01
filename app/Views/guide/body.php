@@ -61,9 +61,10 @@ $n = 0;
                 <?php if ($shots): ?>
                     <div class="gd-shots<?= count($shots) > 1 ? ' is-multi' : '' ?>">
                         <?php foreach ($shots as [$file, $caption]): $src = asset('img/guide/' . $file . '.jpg'); ?>
-                            <figure class="gd-shot">
+                            <?php $isCode = str_starts_with($file, 'code-'); ?>
+                            <figure class="gd-shot<?= $isCode ? ' is-code' : '' ?>">
                                 <a href="<?= e($src) ?>" data-zoom target="_blank" rel="noopener" aria-label="Agrandir : <?= e($caption) ?>">
-                                    <span class="gd-shot-bar" aria-hidden="true"><i></i><i></i><i></i><span>cinegest</span></span>
+                                    <?php if (!$isCode): ?><span class="gd-shot-bar" aria-hidden="true"><i></i><i></i><i></i><span>cinegest</span></span><?php endif ?>
                                     <img src="<?= e($src) ?>" alt="<?= e($caption) ?>" loading="lazy" decoding="async">
                                 </a>
                                 <figcaption><?= e($caption) ?></figcaption>

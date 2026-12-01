@@ -1,7 +1,7 @@
 -- ==============================================================
 --  CinéGest — Gestion de production cinématographique
 --  Base de données complète : tables, clés, relations et données
---  de démonstration. Généré le 29/11/2026 à 22:20.
+--  de démonstration. Généré le 01/12/2026 à 12:58.
 --
 --  MySQL Workbench : File > Open SQL Script > database.sql,
 --  puis l'éclair « Execute » (Ctrl+Maj+Entrée).
@@ -23,333 +23,322 @@ USE `cinegest`;
 --  1. Structure : tables, clés primaires et étrangères
 -- --------------------------------------------------------------
 
--- 2026_01_01_000001_create_security_tables.sql
-CREATE TABLE IF NOT EXISTS users (
-    id                         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    name                       VARCHAR(120)  NOT NULL,
-    email                      VARCHAR(190)  NOT NULL,
-    password                   VARCHAR(255)  NOT NULL,
-    phone                      VARCHAR(40)   NULL,
-    avatar                     VARCHAR(255)  NULL,
-    is_active                  TINYINT(1)    NOT NULL DEFAULT 1,
-    two_factor_enabled         TINYINT(1)    NOT NULL DEFAULT 0,
-    two_factor_secret          TEXT          NULL,
-    two_factor_recovery_codes  TEXT          NULL,
-    two_factor_last_slice      BIGINT        NULL,
-    two_factor_confirmed_at    DATETIME      NULL,
-    last_login_at              DATETIME      NULL,
-    last_login_ip              VARCHAR(45)   NULL,
-    created_at                 DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at                 DATETIME      NULL,
-    UNIQUE KEY uq_users_email (email)
+-- Rôles (droits au format JSON)
+CREATE TABLE `roles` (
+  `id` INT unsigned NOT NULL AUTO_INCREMENT,
+  `name` varchar(80) NOT NULL,
+  `slug` varchar(80) NOT NULL,
+  `description` varchar(255) DEFAULT NULL,
+  `color` varchar(20) NOT NULL DEFAULT 'primary',
+  `permissions` JSON DEFAULT NULL,
+  `is_system` TINYINT NOT NULL DEFAULT 0,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_roles_slug` (`slug`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS roles (
-    id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    name         VARCHAR(80)   NOT NULL,
-    slug         VARCHAR(80)   NOT NULL,
-    description  VARCHAR(255)  NULL,
-    color        VARCHAR(20)   NOT NULL DEFAULT 'primary',
-    is_system    TINYINT(1)    NOT NULL DEFAULT 0,
-    created_at   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at   DATETIME      NULL,
-    UNIQUE KEY uq_roles_slug (slug)
+-- Comptes utilisateurs (un rôle par compte)
+CREATE TABLE `users` (
+  `id` INT unsigned NOT NULL AUTO_INCREMENT,
+  `name` varchar(120) NOT NULL,
+  `email` varchar(190) NOT NULL,
+  `role_id` INT unsigned DEFAULT NULL,
+  `password` varchar(255) NOT NULL,
+  `phone` varchar(40) DEFAULT NULL,
+  `avatar` varchar(255) DEFAULT NULL,
+  `is_active` TINYINT NOT NULL DEFAULT 1,
+  `two_factor_enabled` TINYINT NOT NULL DEFAULT 0,
+  `two_factor_secret` text DEFAULT NULL,
+  `two_factor_recovery_codes` text DEFAULT NULL,
+  `two_factor_last_slice` BIGINT DEFAULT NULL,
+  `two_factor_confirmed_at` datetime DEFAULT NULL,
+  `last_login_at` datetime DEFAULT NULL,
+  `last_login_ip` varchar(45) DEFAULT NULL,
+  `news_seen` text DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_users_email` (`email`),
+  KEY `idx_users_role` (`role_id`),
+  CONSTRAINT `fk_users_role` FOREIGN KEY (`role_id`) REFERENCES `roles` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS permissions (
-    id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    name        VARCHAR(120)  NOT NULL,
-    slug        VARCHAR(120)  NOT NULL,
-    module      VARCHAR(60)   NOT NULL,
-    created_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_permissions_slug (slug),
-    KEY idx_permissions_module (module)
+-- Films, séries et documentaires
+CREATE TABLE `films` (
+  `id` INT unsigned NOT NULL AUTO_INCREMENT,
+  `titre` varchar(190) NOT NULL,
+  `slug` varchar(210) NOT NULL,
+  `genre` varchar(60) NOT NULL,
+  `type_production` varchar(20) NOT NULL DEFAULT 'film',
+  `synopsis` text DEFAULT NULL,
+  `themes` varchar(255) DEFAULT NULL,
+  `accroche` varchar(190) DEFAULT NULL,
+  `duree` SMALLINT unsigned NULL COMMENT 'minutes',
+  `budget` decimal(15,2) DEFAULT NULL,
+  `date_debut_tournage` date DEFAULT NULL,
+  `date_sortie` date DEFAULT NULL,
+  `statut` enum('en_preparation','en_tournage','post_production','sorti','annule') NOT NULL DEFAULT 'en_preparation',
+  `affiche` varchar(255) DEFAULT NULL,
+  `affiche_credit` varchar(255) DEFAULT NULL,
+  `bande_annonce_url` varchar(255) DEFAULT NULL,
+  `is_published` TINYINT NOT NULL DEFAULT 1,
+  `is_featured` TINYINT NOT NULL DEFAULT 0,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_films_slug` (`slug`),
+  KEY `idx_films_genre` (`genre`),
+  KEY `idx_films_statut` (`statut`),
+  KEY `idx_films_sortie` (`date_sortie`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS role_permission (
-    role_id        INT UNSIGNED NOT NULL,
-    permission_id  INT UNSIGNED NOT NULL,
-    PRIMARY KEY (role_id, permission_id),
-    CONSTRAINT fk_rp_role FOREIGN KEY (role_id) REFERENCES roles (id) ON DELETE CASCADE,
-    CONSTRAINT fk_rp_permission FOREIGN KEY (permission_id) REFERENCES permissions (id) ON DELETE CASCADE
+-- Lieux de tournage
+CREATE TABLE `lieux_tournage` (
+  `id` INT unsigned NOT NULL AUTO_INCREMENT,
+  `nom_lieu` varchar(150) NOT NULL,
+  `adresse` varchar(255) DEFAULT NULL,
+  `ville` varchar(100) NOT NULL,
+  `pays` varchar(100) NOT NULL,
+  `type_lieu` varchar(40) NOT NULL,
+  `description` text DEFAULT NULL,
+  `image` varchar(255) DEFAULT NULL,
+  `image_credit` varchar(255) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_lieux_ville` (`ville`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS user_role (
-    user_id  INT UNSIGNED NOT NULL,
-    role_id  INT UNSIGNED NOT NULL,
-    PRIMARY KEY (user_id, role_id),
-    CONSTRAINT fk_ur_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
-    CONSTRAINT fk_ur_role FOREIGN KEY (role_id) REFERENCES roles (id) ON DELETE CASCADE
+-- Acteurs
+CREATE TABLE `acteurs` (
+  `id` INT unsigned NOT NULL AUTO_INCREMENT,
+  `nom` varchar(100) NOT NULL,
+  `prenoms` varchar(150) NOT NULL,
+  `date_naissance` date DEFAULT NULL,
+  `nationalite` varchar(80) DEFAULT NULL,
+  `biographie` text DEFAULT NULL,
+  `photo` varchar(255) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_acteurs_nom` (`nom`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS activity_logs (
-    id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    user_id       INT UNSIGNED  NULL,
-    action        VARCHAR(40)   NOT NULL,
-    subject_type  VARCHAR(60)   NULL,
-    subject_id    INT UNSIGNED  NULL,
-    description   VARCHAR(255)  NOT NULL,
-    ip            VARCHAR(45)   NULL,
-    user_agent    VARCHAR(255)  NULL,
-    created_at    DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    KEY idx_logs_created (created_at),
-    KEY idx_logs_action (action),
-    CONSTRAINT fk_logs_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL
+-- Équipes techniques
+CREATE TABLE `equipes_techniques` (
+  `id` INT unsigned NOT NULL AUTO_INCREMENT,
+  `nom_equipe` varchar(120) NOT NULL,
+  `departement` varchar(80) NOT NULL,
+  `description` text DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS login_attempts (
-    id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    email       VARCHAR(190) NOT NULL,
-    ip          VARCHAR(45)  NOT NULL,
-    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    KEY idx_attempts_email (email, created_at),
-    KEY idx_attempts_ip (ip, created_at)
+-- Techniciens
+CREATE TABLE `techniciens` (
+  `id` INT unsigned NOT NULL AUTO_INCREMENT,
+  `equipe_id` INT unsigned NOT NULL,
+  `nom` varchar(100) NOT NULL,
+  `prenoms` varchar(150) NOT NULL,
+  `specialite` varchar(120) DEFAULT NULL,
+  `telephone` varchar(40) DEFAULT NULL,
+  `email` varchar(190) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `fk_tech_equipe` (`equipe_id`),
+  CONSTRAINT `fk_tech_equipe` FOREIGN KEY (`equipe_id`) REFERENCES `equipes_techniques` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 2026_01_01_000002_create_cinema_tables.sql
-CREATE TABLE IF NOT EXISTS films (
-    id                   INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    titre                VARCHAR(190)  NOT NULL,
-    slug                 VARCHAR(210)  NOT NULL,
-    genre                VARCHAR(60)   NOT NULL,
-    synopsis             TEXT          NULL,
-    duree                SMALLINT UNSIGNED NULL COMMENT 'minutes',
-    budget               DECIMAL(15,2) NULL,
-    date_debut_tournage  DATE          NULL,
-    date_sortie          DATE          NULL,
-    statut               ENUM('en_preparation','en_tournage','post_production','sorti','annule') NOT NULL DEFAULT 'en_preparation',
-    affiche              VARCHAR(255)  NULL,
-    bande_annonce_url    VARCHAR(255)  NULL,
-    is_published         TINYINT(1)    NOT NULL DEFAULT 1,
-    is_featured          TINYINT(1)    NOT NULL DEFAULT 0,
-    created_at           DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at           DATETIME      NULL,
-    UNIQUE KEY uq_films_slug (slug),
-    KEY idx_films_genre (genre),
-    KEY idx_films_statut (statut),
-    KEY idx_films_sortie (date_sortie)
+-- Scènes
+CREATE TABLE `scenes` (
+  `id` INT unsigned NOT NULL AUTO_INCREMENT,
+  `film_id` INT unsigned NOT NULL,
+  `lieu_tournage_id` INT unsigned NOT NULL,
+  `numero` SMALLINT unsigned NOT NULL,
+  `intitule` varchar(190) NOT NULL,
+  `description` text DEFAULT NULL,
+  `duree_prevue` SMALLINT unsigned NULL COMMENT 'minutes',
+  `date_tournage` date DEFAULT NULL,
+  `statut` enum('a_tourner','tournee','montee') NOT NULL DEFAULT 'a_tourner',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_scene_numero` (`film_id`,`numero`),
+  KEY `fk_scenes_lieu` (`lieu_tournage_id`),
+  CONSTRAINT `fk_scenes_film` FOREIGN KEY (`film_id`) REFERENCES `films` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_scenes_lieu` FOREIGN KEY (`lieu_tournage_id`) REFERENCES `lieux_tournage` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS lieux_tournage (
-    id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    nom_lieu     VARCHAR(150)  NOT NULL,
-    adresse      VARCHAR(255)  NULL,
-    ville        VARCHAR(100)  NOT NULL,
-    pays         VARCHAR(100)  NOT NULL,
-    type_lieu    VARCHAR(40)   NOT NULL,
-    description  TEXT          NULL,
-    image        VARCHAR(255)  NULL,
-    created_at   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at   DATETIME      NULL,
-    KEY idx_lieux_ville (ville)
+-- Association film ↔ acteur (casting)
+CREATE TABLE `jouer` (
+  `film_id` INT unsigned NOT NULL,
+  `acteur_id` INT unsigned NOT NULL,
+  `nom_personnage` varchar(150) NOT NULL,
+  `type_role` enum('principal','secondaire','figuration','cameo','voix') NOT NULL DEFAULT 'secondaire',
+  `description_personnage` text DEFAULT NULL,
+  PRIMARY KEY (`film_id`,`acteur_id`),
+  KEY `fk_jouer_acteur` (`acteur_id`),
+  CONSTRAINT `fk_jouer_acteur` FOREIGN KEY (`acteur_id`) REFERENCES `acteurs` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_jouer_film` FOREIGN KEY (`film_id`) REFERENCES `films` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS scenes (
-    id                INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    film_id           INT UNSIGNED  NOT NULL,
-    lieu_tournage_id  INT UNSIGNED  NOT NULL,
-    numero            SMALLINT UNSIGNED NOT NULL,
-    intitule          VARCHAR(190)  NOT NULL,
-    description       TEXT          NULL,
-    duree_prevue      SMALLINT UNSIGNED NULL COMMENT 'minutes',
-    date_tournage     DATE          NULL,
-    statut            ENUM('a_tourner','tournee','montee') NOT NULL DEFAULT 'a_tourner',
-    created_at        DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at        DATETIME      NULL,
-    UNIQUE KEY uq_scene_numero (film_id, numero),
-    CONSTRAINT fk_scenes_film FOREIGN KEY (film_id) REFERENCES films (id) ON DELETE CASCADE,
-    CONSTRAINT fk_scenes_lieu FOREIGN KEY (lieu_tournage_id) REFERENCES lieux_tournage (id) ON DELETE RESTRICT
+-- Association scène ↔ acteur
+CREATE TABLE `apparaitre` (
+  `scene_id` INT unsigned NOT NULL,
+  `acteur_id` INT unsigned NOT NULL,
+  PRIMARY KEY (`scene_id`,`acteur_id`),
+  KEY `fk_app_acteur` (`acteur_id`),
+  CONSTRAINT `fk_app_acteur` FOREIGN KEY (`acteur_id`) REFERENCES `acteurs` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_app_scene` FOREIGN KEY (`scene_id`) REFERENCES `scenes` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS acteurs (
-    id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    nom             VARCHAR(100)  NOT NULL,
-    prenoms         VARCHAR(150)  NOT NULL,
-    date_naissance  DATE          NULL,
-    nationalite     VARCHAR(80)   NULL,
-    biographie      TEXT          NULL,
-    photo           VARCHAR(255)  NULL,
-    created_at      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at      DATETIME      NULL,
-    KEY idx_acteurs_nom (nom)
+-- Association équipe ↔ film
+CREATE TABLE `travailler_sur` (
+  `equipe_id` INT unsigned NOT NULL,
+  `film_id` INT unsigned NOT NULL,
+  PRIMARY KEY (`equipe_id`,`film_id`),
+  KEY `fk_ts_film` (`film_id`),
+  CONSTRAINT `fk_ts_equipe` FOREIGN KEY (`equipe_id`) REFERENCES `equipes_techniques` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_ts_film` FOREIGN KEY (`film_id`) REFERENCES `films` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS jouer (
-    film_id         INT UNSIGNED NOT NULL,
-    acteur_id       INT UNSIGNED NOT NULL,
-    nom_personnage  VARCHAR(150) NOT NULL,
-    type_role       ENUM('principal','secondaire','figuration','cameo','voix') NOT NULL DEFAULT 'secondaire',
-    PRIMARY KEY (film_id, acteur_id),
-    CONSTRAINT fk_jouer_film FOREIGN KEY (film_id) REFERENCES films (id) ON DELETE CASCADE,
-    CONSTRAINT fk_jouer_acteur FOREIGN KEY (acteur_id) REFERENCES acteurs (id) ON DELETE CASCADE
+-- Contrats (acteur OU technicien)
+CREATE TABLE `contrats` (
+  `id` INT unsigned NOT NULL AUTO_INCREMENT,
+  `reference` varchar(30) NOT NULL,
+  `film_id` INT unsigned NOT NULL,
+  `acteur_id` INT unsigned DEFAULT NULL,
+  `technicien_id` INT unsigned DEFAULT NULL,
+  `type_contrat` varchar(40) NOT NULL,
+  `date_debut` date NOT NULL,
+  `date_fin` date DEFAULT NULL,
+  `duree_jours` INT unsigned DEFAULT NULL,
+  `remuneration` decimal(15,2) DEFAULT NULL,
+  `statut` enum('brouillon','signe','en_cours','termine','resilie') NOT NULL DEFAULT 'brouillon',
+  `notes` text DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_contrats_reference` (`reference`),
+  KEY `idx_contrats_statut` (`statut`),
+  KEY `fk_contrats_film` (`film_id`),
+  KEY `fk_contrats_acteur` (`acteur_id`),
+  KEY `fk_contrats_technicien` (`technicien_id`),
+  CONSTRAINT `fk_contrats_acteur` FOREIGN KEY (`acteur_id`) REFERENCES `acteurs` (`id`),
+  CONSTRAINT `fk_contrats_film` FOREIGN KEY (`film_id`) REFERENCES `films` (`id`),
+  CONSTRAINT `fk_contrats_technicien` FOREIGN KEY (`technicien_id`) REFERENCES `techniciens` (`id`),
+  CONSTRAINT `chk_contrats_signataire` CHECK (`acteur_id` is null <> (`technicien_id` is null))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS apparaitre (
-    scene_id   INT UNSIGNED NOT NULL,
-    acteur_id  INT UNSIGNED NOT NULL,
-    PRIMARY KEY (scene_id, acteur_id),
-    CONSTRAINT fk_app_scene FOREIGN KEY (scene_id) REFERENCES scenes (id) ON DELETE CASCADE,
-    CONSTRAINT fk_app_acteur FOREIGN KEY (acteur_id) REFERENCES acteurs (id) ON DELETE CASCADE
+-- Saisons des séries
+CREATE TABLE `saisons` (
+  `id` INT unsigned NOT NULL AUTO_INCREMENT,
+  `film_id` INT unsigned NOT NULL,
+  `numero` SMALLINT unsigned NOT NULL,
+  `titre` varchar(190) DEFAULT NULL,
+  `synopsis` text DEFAULT NULL,
+  `annee` SMALLINT unsigned DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_saison` (`film_id`,`numero`),
+  CONSTRAINT `fk_saisons_film` FOREIGN KEY (`film_id`) REFERENCES `films` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS equipes_techniques (
-    id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    nom_equipe   VARCHAR(120)  NOT NULL,
-    departement  VARCHAR(80)   NOT NULL,
-    description  TEXT          NULL,
-    created_at   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at   DATETIME      NULL
+-- Épisodes
+CREATE TABLE `episodes` (
+  `id` INT unsigned NOT NULL AUTO_INCREMENT,
+  `saison_id` INT unsigned NOT NULL,
+  `numero` SMALLINT unsigned NOT NULL,
+  `titre` varchar(190) NOT NULL,
+  `resume` text DEFAULT NULL,
+  `duree` SMALLINT unsigned NULL COMMENT 'minutes',
+  `date_diffusion` date DEFAULT NULL,
+  `realisateur` varchar(150) DEFAULT NULL,
+  `statut` varchar(20) NOT NULL DEFAULT 'en_ecriture',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_episode` (`saison_id`,`numero`),
+  CONSTRAINT `fk_episodes_saison` FOREIGN KEY (`saison_id`) REFERENCES `saisons` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS techniciens (
-    id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    equipe_id   INT UNSIGNED  NOT NULL,
-    nom         VARCHAR(100)  NOT NULL,
-    prenoms     VARCHAR(150)  NOT NULL,
-    specialite  VARCHAR(120)  NULL,
-    telephone   VARCHAR(40)   NULL,
-    email       VARCHAR(190)  NULL,
-    created_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at  DATETIME      NULL,
-    CONSTRAINT fk_tech_equipe FOREIGN KEY (equipe_id) REFERENCES equipes_techniques (id) ON DELETE RESTRICT
+-- Association épisode ↔ acteur
+CREATE TABLE `episode_acteur` (
+  `episode_id` INT unsigned NOT NULL,
+  `acteur_id` INT unsigned NOT NULL,
+  PRIMARY KEY (`episode_id`,`acteur_id`),
+  KEY `fk_epac_acteur` (`acteur_id`),
+  CONSTRAINT `fk_epac_acteur` FOREIGN KEY (`acteur_id`) REFERENCES `acteurs` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_epac_episode` FOREIGN KEY (`episode_id`) REFERENCES `episodes` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS travailler_sur (
-    equipe_id  INT UNSIGNED NOT NULL,
-    film_id    INT UNSIGNED NOT NULL,
-    PRIMARY KEY (equipe_id, film_id),
-    CONSTRAINT fk_ts_equipe FOREIGN KEY (equipe_id) REFERENCES equipes_techniques (id) ON DELETE CASCADE,
-    CONSTRAINT fk_ts_film FOREIGN KEY (film_id) REFERENCES films (id) ON DELETE CASCADE
+-- Notes du public
+CREATE TABLE `notes` (
+  `user_id` INT unsigned NOT NULL,
+  `film_id` INT unsigned NOT NULL,
+  `note` TINYINT unsigned NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`user_id`,`film_id`),
+  KEY `idx_notes_film` (`film_id`),
+  CONSTRAINT `fk_notes_film` FOREIGN KEY (`film_id`) REFERENCES `films` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_notes_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS contrats (
-    id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    reference      VARCHAR(30)   NOT NULL,
-    film_id        INT UNSIGNED  NOT NULL,
-    acteur_id      INT UNSIGNED  NULL,
-    technicien_id  INT UNSIGNED  NULL,
-    type_contrat   VARCHAR(40)   NOT NULL,
-    date_debut     DATE          NOT NULL,
-    date_fin       DATE          NULL,
-    duree_jours    INT UNSIGNED  NULL,
-    remuneration   DECIMAL(15,2) NULL,
-    statut         ENUM('brouillon','signe','en_cours','termine','resilie') NOT NULL DEFAULT 'brouillon',
-    notes          TEXT          NULL,
-    created_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at     DATETIME      NULL,
-    UNIQUE KEY uq_contrats_reference (reference),
-    KEY idx_contrats_statut (statut),
-    CONSTRAINT fk_contrats_film FOREIGN KEY (film_id) REFERENCES films (id) ON DELETE RESTRICT,
-    CONSTRAINT fk_contrats_acteur FOREIGN KEY (acteur_id) REFERENCES acteurs (id),
-    CONSTRAINT fk_contrats_technicien FOREIGN KEY (technicien_id) REFERENCES techniciens (id),
-    CONSTRAINT chk_contrats_signataire CHECK ((acteur_id IS NULL) <> (technicien_id IS NULL))
+-- Favoris des membres
+CREATE TABLE `favoris` (
+  `id` INT unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` INT unsigned NOT NULL,
+  `type` varchar(20) NOT NULL,
+  `item_id` INT unsigned NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_favori` (`user_id`,`type`,`item_id`),
+  KEY `idx_favoris_item` (`type`,`item_id`),
+  CONSTRAINT `fk_favoris_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 2026_01_02_000003_create_notifications_table.sql
-CREATE TABLE IF NOT EXISTS notifications (
-    id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    user_id     INT UNSIGNED  NOT NULL,
-    actor_id    INT UNSIGNED  NULL,
-    type        VARCHAR(40)   NOT NULL,
-    title       VARCHAR(190)  NOT NULL,
-    body        VARCHAR(255)  NULL,
-    url         VARCHAR(255)  NULL,
-    icon        VARCHAR(40)   NOT NULL DEFAULT 'bell',
-    color       VARCHAR(20)   NOT NULL DEFAULT 'primary',
-    read_at     DATETIME      NULL,
-    created_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    KEY idx_notif_user (user_id, read_at, created_at),
-    CONSTRAINT fk_notif_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
-    CONSTRAINT fk_notif_actor FOREIGN KEY (actor_id) REFERENCES users (id) ON DELETE SET NULL
+-- Notifications
+CREATE TABLE `notifications` (
+  `id` BIGINT unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` INT unsigned NOT NULL,
+  `actor_id` INT unsigned DEFAULT NULL,
+  `type` varchar(40) NOT NULL,
+  `title` varchar(190) NOT NULL,
+  `body` varchar(255) DEFAULT NULL,
+  `url` varchar(255) DEFAULT NULL,
+  `icon` varchar(40) NOT NULL DEFAULT 'bell',
+  `color` varchar(20) NOT NULL DEFAULT 'primary',
+  `read_at` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_notif_user` (`user_id`,`read_at`,`created_at`),
+  KEY `fk_notif_actor` (`actor_id`),
+  CONSTRAINT `fk_notif_actor` FOREIGN KEY (`actor_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_notif_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 2026_01_03_000004_create_favoris_table.sql
-CREATE TABLE IF NOT EXISTS favoris (
-    id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    user_id     INT UNSIGNED NOT NULL,
-    type        VARCHAR(20)  NOT NULL,
-    item_id     INT UNSIGNED NOT NULL,
-    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_favori (user_id, type, item_id),
-    KEY idx_favoris_item (type, item_id),
-    CONSTRAINT fk_favoris_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+-- Journal d'activité (connexions, échecs, actions)
+CREATE TABLE `activity_logs` (
+  `id` BIGINT unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` INT unsigned DEFAULT NULL,
+  `action` varchar(40) NOT NULL,
+  `subject_type` varchar(60) DEFAULT NULL,
+  `subject_id` INT unsigned DEFAULT NULL,
+  `description` varchar(255) NOT NULL,
+  `ip` varchar(45) DEFAULT NULL,
+  `user_agent` varchar(255) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_logs_created` (`created_at`),
+  KEY `idx_logs_action` (`action`),
+  KEY `fk_logs_user` (`user_id`),
+  CONSTRAINT `fk_logs_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- 2026_01_04_000005_add_film_details.sql
-ALTER TABLE films ADD COLUMN themes VARCHAR(255) NULL AFTER synopsis;
-
-ALTER TABLE jouer ADD COLUMN description_personnage TEXT NULL AFTER type_role;
-
--- 2026_01_05_000006_create_series_tables.sql
-ALTER TABLE films ADD COLUMN type_production VARCHAR(20) NOT NULL DEFAULT 'film' AFTER genre;
-
-UPDATE films SET type_production = 'documentaire' WHERE genre = 'Documentaire';
-
-CREATE TABLE IF NOT EXISTS saisons (
-    id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    film_id     INT UNSIGNED NOT NULL,
-    numero      SMALLINT UNSIGNED NOT NULL,
-    titre       VARCHAR(190) NULL,
-    synopsis    TEXT NULL,
-    annee       SMALLINT UNSIGNED NULL,
-    created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at  DATETIME NULL,
-    UNIQUE KEY uq_saison (film_id, numero),
-    CONSTRAINT fk_saisons_film FOREIGN KEY (film_id) REFERENCES films (id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS episodes (
-    id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    saison_id       INT UNSIGNED NOT NULL,
-    numero          SMALLINT UNSIGNED NOT NULL,
-    titre           VARCHAR(190) NOT NULL,
-    resume          TEXT NULL,
-    duree           SMALLINT UNSIGNED NULL COMMENT 'minutes',
-    date_diffusion  DATE NULL,
-    realisateur     VARCHAR(150) NULL,
-    statut          VARCHAR(20) NOT NULL DEFAULT 'en_ecriture',
-    created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at      DATETIME NULL,
-    UNIQUE KEY uq_episode (saison_id, numero),
-    CONSTRAINT fk_episodes_saison FOREIGN KEY (saison_id) REFERENCES saisons (id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS episode_acteur (
-    episode_id  INT UNSIGNED NOT NULL,
-    acteur_id   INT UNSIGNED NOT NULL,
-    PRIMARY KEY (episode_id, acteur_id),
-    CONSTRAINT fk_epac_episode FOREIGN KEY (episode_id) REFERENCES episodes (id) ON DELETE CASCADE,
-    CONSTRAINT fk_epac_acteur FOREIGN KEY (acteur_id) REFERENCES acteurs (id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- 2026_01_06_000007_create_news_seen_table.sql
-CREATE TABLE IF NOT EXISTS news_seen (
-    user_id   INT UNSIGNED NOT NULL,
-    item_key  VARCHAR(40)  NOT NULL,
-    seen_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (user_id, item_key),
-    CONSTRAINT fk_news_seen_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- 2026_01_07_000008_create_notes_table.sql
-CREATE TABLE IF NOT EXISTS notes (
-    user_id     INT UNSIGNED     NOT NULL,
-    film_id     INT UNSIGNED     NOT NULL,
-    note        TINYINT UNSIGNED NOT NULL,
-    created_at  DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at  DATETIME         NULL,
-    PRIMARY KEY (user_id, film_id),
-    KEY idx_notes_film (film_id),
-    CONSTRAINT fk_notes_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
-    CONSTRAINT fk_notes_film FOREIGN KEY (film_id) REFERENCES films (id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- 2026_01_08_000009_add_image_credits.sql
-ALTER TABLE films ADD COLUMN affiche_credit VARCHAR(255) NULL AFTER affiche;
-
-ALTER TABLE films ADD COLUMN accroche VARCHAR(190) NULL AFTER themes;
-
-ALTER TABLE lieux_tournage ADD COLUMN image_credit VARCHAR(255) NULL AFTER image;
 
 CREATE TABLE IF NOT EXISTS migrations (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, migration VARCHAR(190) NOT NULL UNIQUE, batch INT NOT NULL, ran_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 INSERT INTO migrations (migration, batch) VALUES ('2026_01_01_000001_create_security_tables', 1);
@@ -361,153 +350,28 @@ INSERT INTO migrations (migration, batch) VALUES ('2026_01_05_000006_create_seri
 INSERT INTO migrations (migration, batch) VALUES ('2026_01_06_000007_create_news_seen_table', 1);
 INSERT INTO migrations (migration, batch) VALUES ('2026_01_07_000008_create_notes_table', 1);
 INSERT INTO migrations (migration, batch) VALUES ('2026_01_08_000009_add_image_credits', 1);
+INSERT INTO migrations (migration, batch) VALUES ('2026_01_10_000010_simplify_user_tables', 1);
 
 -- --------------------------------------------------------------
 --  2. Données de démonstration
 -- --------------------------------------------------------------
 
 -- roles (6 lignes)
-INSERT INTO `roles` (`id`, `name`, `slug`, `description`, `color`, `is_system`, `created_at`, `updated_at`) VALUES
-('1', 'Super administrateur', 'super-admin', 'Accès total à la plateforme, y compris la sécurité et l\'historique des utilisateurs.', 'danger', '1', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
-('2', 'Administrateur', 'administrateur', 'Gère les contenus et les comptes utilisateurs (sans les rôles ni l\'historique).', 'primary', '1', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
-('3', 'Producteur', 'producteur', 'Pilote les films, les scènes, le casting et les contrats (sans suppression).', 'secondary', '0', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
-('4', 'Régisseur', 'regisseur', 'Organise les tournages : scènes et lieux (sans suppression).', 'warning', '0', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
-('5', 'Chargé RH & casting', 'rh-casting', 'Gère acteurs, techniciens, équipes et contrats (sans suppression).', 'success', '0', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
-('6', 'Lecteur', 'lecteur', 'Membre du site public : profil et favoris (pas d\'accès au back-office).', 'info', '0', '2026-11-25 18:37:35', '2026-11-25 18:37:35');
-
--- permissions (38 lignes)
-INSERT INTO `permissions` (`id`, `name`, `slug`, `module`, `created_at`) VALUES
-('1', 'Consulter — Tableau de bord', 'dashboard.view', 'dashboard', '2026-11-25 18:37:35'),
-('2', 'Consulter — Films', 'films.view', 'films', '2026-11-25 18:37:35'),
-('3', 'Créer — Films', 'films.create', 'films', '2026-11-25 18:37:35'),
-('4', 'Modifier — Films', 'films.edit', 'films', '2026-11-25 18:37:35'),
-('5', 'Supprimer — Films', 'films.delete', 'films', '2026-11-25 18:37:35'),
-('6', 'Consulter — Scènes', 'scenes.view', 'scenes', '2026-11-25 18:37:35'),
-('7', 'Créer — Scènes', 'scenes.create', 'scenes', '2026-11-25 18:37:35'),
-('8', 'Modifier — Scènes', 'scenes.edit', 'scenes', '2026-11-25 18:37:35'),
-('9', 'Supprimer — Scènes', 'scenes.delete', 'scenes', '2026-11-25 18:37:35'),
-('10', 'Consulter — Acteurs', 'acteurs.view', 'acteurs', '2026-11-25 18:37:35'),
-('11', 'Créer — Acteurs', 'acteurs.create', 'acteurs', '2026-11-25 18:37:35'),
-('12', 'Modifier — Acteurs', 'acteurs.edit', 'acteurs', '2026-11-25 18:37:35'),
-('13', 'Supprimer — Acteurs', 'acteurs.delete', 'acteurs', '2026-11-25 18:37:35'),
-('14', 'Consulter — Lieux de tournage', 'lieux.view', 'lieux', '2026-11-25 18:37:35'),
-('15', 'Créer — Lieux de tournage', 'lieux.create', 'lieux', '2026-11-25 18:37:35'),
-('16', 'Modifier — Lieux de tournage', 'lieux.edit', 'lieux', '2026-11-25 18:37:35'),
-('17', 'Supprimer — Lieux de tournage', 'lieux.delete', 'lieux', '2026-11-25 18:37:35'),
-('18', 'Consulter — Équipes techniques', 'equipes.view', 'equipes', '2026-11-25 18:37:35'),
-('19', 'Créer — Équipes techniques', 'equipes.create', 'equipes', '2026-11-25 18:37:35'),
-('20', 'Modifier — Équipes techniques', 'equipes.edit', 'equipes', '2026-11-25 18:37:35'),
-('21', 'Supprimer — Équipes techniques', 'equipes.delete', 'equipes', '2026-11-25 18:37:35'),
-('22', 'Consulter — Techniciens', 'techniciens.view', 'techniciens', '2026-11-25 18:37:35'),
-('23', 'Créer — Techniciens', 'techniciens.create', 'techniciens', '2026-11-25 18:37:35'),
-('24', 'Modifier — Techniciens', 'techniciens.edit', 'techniciens', '2026-11-25 18:37:35'),
-('25', 'Supprimer — Techniciens', 'techniciens.delete', 'techniciens', '2026-11-25 18:37:35'),
-('26', 'Consulter — Contrats', 'contrats.view', 'contrats', '2026-11-25 18:37:35'),
-('27', 'Créer — Contrats', 'contrats.create', 'contrats', '2026-11-25 18:37:35'),
-('28', 'Modifier — Contrats', 'contrats.edit', 'contrats', '2026-11-25 18:37:35'),
-('29', 'Supprimer — Contrats', 'contrats.delete', 'contrats', '2026-11-25 18:37:35'),
-('30', 'Consulter — Utilisateurs', 'users.view', 'users', '2026-11-25 18:37:35'),
-('31', 'Créer — Utilisateurs', 'users.create', 'users', '2026-11-25 18:37:35'),
-('32', 'Modifier — Utilisateurs', 'users.edit', 'users', '2026-11-25 18:37:35'),
-('33', 'Supprimer — Utilisateurs', 'users.delete', 'users', '2026-11-25 18:37:35'),
-('34', 'Consulter — Rôles & permissions', 'roles.view', 'roles', '2026-11-25 18:37:35'),
-('35', 'Créer — Rôles & permissions', 'roles.create', 'roles', '2026-11-25 18:37:35'),
-('36', 'Modifier — Rôles & permissions', 'roles.edit', 'roles', '2026-11-25 18:37:35'),
-('37', 'Supprimer — Rôles & permissions', 'roles.delete', 'roles', '2026-11-25 18:37:35'),
-('38', 'Consulter — Journal d\'activité', 'logs.view', 'logs', '2026-11-25 18:37:35');
-
--- role_permission (73 lignes)
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES
-('2', '1'),
-('2', '2'),
-('2', '3'),
-('2', '4'),
-('2', '5'),
-('2', '6'),
-('2', '7'),
-('2', '8'),
-('2', '9'),
-('2', '10'),
-('2', '11'),
-('2', '12'),
-('2', '13'),
-('2', '14'),
-('2', '15'),
-('2', '16'),
-('2', '17'),
-('2', '18'),
-('2', '19'),
-('2', '20'),
-('2', '21'),
-('2', '22'),
-('2', '23'),
-('2', '24'),
-('2', '25'),
-('2', '26'),
-('2', '27'),
-('2', '28'),
-('2', '29'),
-('2', '30'),
-('2', '31'),
-('2', '32'),
-('3', '1'),
-('3', '2'),
-('3', '3'),
-('3', '4'),
-('3', '6'),
-('3', '7'),
-('3', '8'),
-('3', '10'),
-('3', '11'),
-('3', '12'),
-('3', '14'),
-('3', '18'),
-('3', '22'),
-('3', '26'),
-('3', '27'),
-('3', '28'),
-('4', '1'),
-('4', '2');
-INSERT INTO `role_permission` (`role_id`, `permission_id`) VALUES
-('4', '6'),
-('4', '7'),
-('4', '8'),
-('4', '10'),
-('4', '14'),
-('4', '15'),
-('4', '16'),
-('4', '18'),
-('4', '22'),
-('5', '1'),
-('5', '2'),
-('5', '10'),
-('5', '11'),
-('5', '12'),
-('5', '18'),
-('5', '19'),
-('5', '20'),
-('5', '22'),
-('5', '23'),
-('5', '24'),
-('5', '26'),
-('5', '27'),
-('5', '28');
+INSERT INTO `roles` (`id`, `name`, `slug`, `description`, `color`, `permissions`, `is_system`, `created_at`, `updated_at`) VALUES
+('1', 'Super administrateur', 'super-admin', 'Accès total à la plateforme, y compris la sécurité et l\'historique des utilisateurs.', 'danger', '[]', '1', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('2', 'Administrateur', 'administrateur', 'Gère les contenus et les comptes utilisateurs (sans les rôles ni l\'historique).', 'primary', '[\"dashboard.view\",\"films.view\",\"films.create\",\"films.edit\",\"films.delete\",\"scenes.view\",\"scenes.create\",\"scenes.edit\",\"scenes.delete\",\"acteurs.view\",\"acteurs.create\",\"acteurs.edit\",\"acteurs.delete\",\"lieux.view\",\"lieux.create\",\"lieux.edit\",\"lieux.delete\",\"equipes.view\",\"equipes.create\",\"equipes.edit\",\"equipes.delete\",\"techniciens.view\",\"techniciens.create\",\"techniciens.edit\",\"techniciens.delete\",\"contrats.view\",\"contrats.create\",\"contrats.edit\",\"contrats.delete\",\"users.view\",\"users.create\",\"users.edit\"]', '1', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('3', 'Producteur', 'producteur', 'Pilote les films, les scènes, le casting et les contrats (sans suppression).', 'secondary', '[\"dashboard.view\",\"films.view\",\"films.create\",\"films.edit\",\"scenes.view\",\"scenes.create\",\"scenes.edit\",\"acteurs.view\",\"acteurs.create\",\"acteurs.edit\",\"lieux.view\",\"equipes.view\",\"techniciens.view\",\"contrats.view\",\"contrats.create\",\"contrats.edit\"]', '0', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('4', 'Régisseur', 'regisseur', 'Organise les tournages : scènes et lieux (sans suppression).', 'warning', '[\"dashboard.view\",\"films.view\",\"scenes.view\",\"scenes.create\",\"scenes.edit\",\"acteurs.view\",\"lieux.view\",\"lieux.create\",\"lieux.edit\",\"equipes.view\",\"techniciens.view\"]', '0', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('5', 'Chargé RH & casting', 'rh-casting', 'Gère acteurs, techniciens, équipes et contrats (sans suppression).', 'success', '[\"dashboard.view\",\"films.view\",\"acteurs.view\",\"acteurs.create\",\"acteurs.edit\",\"equipes.view\",\"equipes.create\",\"equipes.edit\",\"techniciens.view\",\"techniciens.create\",\"techniciens.edit\",\"contrats.view\",\"contrats.create\",\"contrats.edit\"]', '0', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('6', 'Lecteur', 'lecteur', 'Membre du site public : profil et favoris (pas d\'accès au back-office).', 'info', '[]', '0', '2026-11-25 18:37:35', '2026-11-25 18:37:35');
 
 -- users (5 lignes)
-INSERT INTO `users` (`id`, `name`, `email`, `password`, `phone`, `avatar`, `is_active`, `two_factor_enabled`, `two_factor_secret`, `two_factor_recovery_codes`, `two_factor_last_slice`, `two_factor_confirmed_at`, `last_login_at`, `last_login_ip`, `created_at`, `updated_at`) VALUES
-('1', 'Administrateur CinéGest', 'admin@cinegest.local', '$2y$10$2FKy6xXSxJU114bs1UCJLuqm.qu5P805Y3LfZoLYXEdJK74CzJE8S', NULL, NULL, '1', '0', NULL, NULL, NULL, NULL, '2026-11-29 16:29:33', '::1', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
-('2', 'Awa Koné', 'producteur@cinegest.local', '$2y$10$uiCefj7o7Wze25Ukh2XRzOv9jX7NYTjRC/oAgphBqFL/VUpk2sLXG', NULL, NULL, '1', '0', NULL, NULL, NULL, NULL, '2026-11-29 06:43:58', '::1', '2026-11-25 18:37:35', '2026-11-25 21:16:31'),
-('3', 'Yao Kouassi', 'regisseur@cinegest.local', '$2y$10$MkZDTtre5eukVJr5mSrIP.mIsCt1BpGeg2QaLVQT3zzsh8MsvQnhm', NULL, NULL, '1', '0', NULL, NULL, NULL, NULL, '2026-11-26 19:11:34', '::1', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
-('4', 'Mariam Traoré', 'rh@cinegest.local', '$2y$10$HKKZriCL1Zwz0el8S1xkOOvNZKf/5cilXY5417rEjGv1QWuPQnPXO', NULL, NULL, '1', '0', NULL, NULL, NULL, NULL, '2026-11-26 19:11:35', '::1', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
-('5', 'Jean-Marc Lago', 'lecteur@cinegest.local', '$2y$10$Cjk4ofFf6HuQ1Iv4Lbks2.U00ekooaM1lFCe65TWlztuepG0DC.pK', '+225 01 02 03 04', NULL, '1', '0', NULL, NULL, NULL, NULL, '2026-11-29 06:43:58', '::1', '2026-11-25 18:37:35', '2026-11-26 13:42:33');
-
--- user_role (5 lignes)
-INSERT INTO `user_role` (`user_id`, `role_id`) VALUES
-('1', '1'),
-('2', '3'),
-('3', '4'),
-('4', '5'),
-('5', '6');
+INSERT INTO `users` (`id`, `name`, `email`, `role_id`, `password`, `phone`, `avatar`, `is_active`, `two_factor_enabled`, `two_factor_secret`, `two_factor_recovery_codes`, `two_factor_last_slice`, `two_factor_confirmed_at`, `last_login_at`, `last_login_ip`, `news_seen`, `created_at`, `updated_at`) VALUES
+('1', 'Administrateur CinéGest', 'admin@cinegest.local', '1', '$2y$10$2FKy6xXSxJU114bs1UCJLuqm.qu5P805Y3LfZoLYXEdJK74CzJE8S', NULL, NULL, '1', '0', NULL, NULL, NULL, NULL, '2026-11-29 16:29:33', '::1', 'shoot-8.shoot-6.shoot-5.shoot-2.shoot-19.shoot-18.shoot-14.shoot-13.shoot-12.shoot-11.shoot-1.release-8.release-6.release-5.release-2.release-19.release-18.release-14.release-13.release-12.release-11.release-1.new-8.new-6.new-5.new-20.new-2.new-19.new-18.new-14.new-13.new-12.new-11.new-1', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('2', 'Awa Koné', 'producteur@cinegest.local', '3', '$2y$10$uiCefj7o7Wze25Ukh2XRzOv9jX7NYTjRC/oAgphBqFL/VUpk2sLXG', NULL, NULL, '1', '0', NULL, NULL, NULL, NULL, '2026-11-29 06:43:58', '::1', NULL, '2026-11-25 18:37:35', '2026-11-25 21:16:31'),
+('3', 'Yao Kouassi', 'regisseur@cinegest.local', '4', '$2y$10$MkZDTtre5eukVJr5mSrIP.mIsCt1BpGeg2QaLVQT3zzsh8MsvQnhm', NULL, NULL, '1', '0', NULL, NULL, NULL, NULL, '2026-11-26 19:11:34', '::1', NULL, '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('4', 'Mariam Traoré', 'rh@cinegest.local', '5', '$2y$10$HKKZriCL1Zwz0el8S1xkOOvNZKf/5cilXY5417rEjGv1QWuPQnPXO', NULL, NULL, '1', '0', NULL, NULL, NULL, NULL, '2026-11-26 19:11:35', '::1', NULL, '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('5', 'Jean-Marc Lago', 'lecteur@cinegest.local', '6', '$2y$10$Cjk4ofFf6HuQ1Iv4Lbks2.U00ekooaM1lFCe65TWlztuepG0DC.pK', '+225 01 02 03 04', NULL, '1', '0', NULL, NULL, NULL, NULL, '2026-11-29 06:43:58', '::1', 'shoot-6.shoot-2.shoot-19.shoot-18.shoot-14.shoot-11.release-6.release-2.release-19.release-18.release-14.release-11.new-6.new-20.new-2.new-19.new-18.new-14.new-11.shoot-7.release-7.new-7.shoot-1.release-1.new-1.shoot-5.release-5.new-5.shoot-8.release-8.new-8.shoot-12.release-12.new-12.shoot-13.release-13.new-13.shoot-3.release-3.new-3', '2026-11-25 18:37:35', '2026-11-26 13:42:33');
 
 -- films (17 lignes)
 INSERT INTO `films` (`id`, `titre`, `slug`, `genre`, `type_production`, `synopsis`, `themes`, `accroche`, `duree`, `budget`, `date_debut_tournage`, `date_sortie`, `statut`, `affiche`, `affiche_credit`, `bande_annonce_url`, `is_published`, `is_featured`, `created_at`, `updated_at`) VALUES
@@ -1622,7 +1486,7 @@ INSERT INTO `activity_logs` (`id`, `user_id`, `action`, `subject_type`, `subject
 ('205', '1', 'update', 'acteurs', '9', 'L\'acteur « Konan Désiré YAO » a été modifié', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 16:51:43'),
 ('206', '1', 'logout', NULL, NULL, 'Déconnexion automatique : vous avez été déconnecté après 30 minutes sans activité', NULL, NULL, '2026-11-29 17:41:42');
 
--- Tables livrées vides : login_attempts, news_seen
+-- Tables livrées vides : 
 
 SET FOREIGN_KEY_CHECKS = 1;
 

@@ -102,10 +102,7 @@ final class GuideController extends Controller
             $member = true;
         } else {
             $row = Database::first('SELECT name, description FROM roles WHERE slug = ?', [$profile]);
-            $perms = Database::column(
-                'SELECT p.slug FROM permissions p JOIN role_permission rp ON rp.permission_id = p.id JOIN roles r ON r.id = rp.role_id WHERE r.slug = ?',
-                [$profile]
-            );
+            $perms = \App\Models\Permission::decode(Database::scalar('SELECT permissions FROM roles WHERE slug = ?', [$profile]));
             $super = false;
             $label = (string) ($row['name'] ?? $profile);
             $description = (string) ($row['description'] ?? '');

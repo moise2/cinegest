@@ -71,12 +71,9 @@ final class Notification extends Model
     {
         try {
             $ids = Database::column(
-                'SELECT DISTINCT u.id FROM users u
-                 JOIN user_role ur ON ur.user_id = u.id
-                 JOIN roles r ON r.id = ur.role_id
-                 LEFT JOIN role_permission rp ON rp.role_id = r.id
-                 LEFT JOIN permissions p ON p.id = rp.permission_id
-                 WHERE u.is_active = 1 AND (p.slug = ? OR r.slug = ?)',
+                'SELECT u.id FROM users u
+                 JOIN roles r ON r.id = u.role_id
+                 WHERE u.is_active = 1 AND (JSON_CONTAINS(r.permissions, JSON_QUOTE(?)) OR r.slug = ?)',
                 [$permission, (string) Config::get('security.super_role', 'super-admin')]
             );
         } catch (Throwable) {

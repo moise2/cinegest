@@ -143,3 +143,8 @@
 .gd-hero::before, .gd-hero::after { content: ""; position: absolute; left: 0; right: 0; height: 18px; background: #0a0e1a repeating-linear-gradient(90deg, transparent 0 6px, #252d48 6px 13px, transparent 13px 20px) 0 50% / 20px 6px repeat-x; }
 .gd-hero::before { top: 0; }
 .gd-hero::after { bottom: 0; }
+
+/* Captures de code : pleine largeur, sans barre de navigateur (l'image a déjà sa fenêtre d'éditeur) */
+.gd-shots .gd-shot.is-code { grid-column: 1 / -1; }
+.gd-shot.is-code a { background: transparent; border: 0; box-shadow: none; }
+.gd-shot.is-code img { border-radius: 10px; }

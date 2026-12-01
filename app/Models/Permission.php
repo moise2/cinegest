@@ -4,16 +4,37 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use App\Core\Database;
-use App\Core\Model;
 use App\Support\Lists;
 
-final class Permission extends Model
+/**
+ * Catalogue des permissions : il est défini dans le code (modules × actions),
+ * il n'a donc pas besoin de table. Un rôle stocke la liste de ses droits
+ * dans sa colonne JSON « roles.permissions » (ex. ["films.view","films.edit"]).
+ */
+final class Permission
 {
-    protected static string $table = 'permissions';
-    protected static array $fillable = ['name', 'slug', 'module'];
-    protected static bool $timestamps = false;
-    protected static string $defaultOrder = 't.module ASC, t.id ASC';
+    /** Toutes les permissions : slug => ['slug', 'name', 'module', 'action']. */
+    public static function all(): array
+    {
+        $all = [];
+        foreach (Lists::MODULES as $module => $moduleLabel) {
+            $actions = match ($module) {
+                'dashboard', 'logs' => ['view' => 'Consulter'],
+                default => Lists::ACTIONS,
+            };
+            foreach ($actions as $action => $actionLabel) {
+                $slug = $module . '.' . $action;
+                $all[$slug] = ['id' => $slug, 'slug' => $slug, 'name' => $actionLabel . ' — ' . $moduleLabel, 'module' => $module, 'action' => $action];
+            }
+        }
+        return $all;
+    }
+
+    /** @return string[] */
+    public static function slugs(): array
+    {
+        return array_keys(self::all());
+    }
 
     /**
      * Permissions groupées par module, indexées par action :
@@ -22,32 +43,23 @@ final class Permission extends Model
     public static function matrix(): array
     {
         $matrix = [];
-        foreach (array_keys(Lists::MODULES) as $module) {
-            $matrix[$module] = [];
+        foreach (self::all() as $p) {
+            $matrix[$p['module']][$p['action']] = $p;
         }
-        foreach (Database::select('SELECT * FROM permissions ORDER BY id') as $p) {
-            $action = substr($p['slug'], strrpos($p['slug'], '.') + 1);
-            $matrix[$p['module']][$action] = $p;
-        }
-        return array_filter($matrix);
+        return $matrix;
     }
 
-    /** Synchronise le catalogue (modules × actions) — idempotent. */
-    public static function syncCatalog(): void
+    /** Ne garde que des droits existants, sans doublon. @param mixed $slugs @return string[] */
+    public static function clean(mixed $slugs): array
     {
-        foreach (Lists::MODULES as $module => $moduleLabel) {
-            $actions = match ($module) {
-                'dashboard' => ['view' => 'Consulter'],
-                'logs'      => ['view' => 'Consulter'],
-                default     => Lists::ACTIONS,
-            };
-            foreach ($actions as $action => $actionLabel) {
-                Database::execute(
-                    'INSERT INTO permissions (name, slug, module, created_at) VALUES (?, ?, ?, NOW())
-                     ON DUPLICATE KEY UPDATE name = VALUES(name), module = VALUES(module)',
-                    [$actionLabel . ' — ' . $moduleLabel, $module . '.' . $action, $module]
-                );
-            }
-        }
+        $known = self::all();
+        return array_values(array_unique(array_filter(array_map('strval', (array) $slugs), static fn ($s) => isset($known[$s]))));
+    }
+
+    /** Décode la colonne JSON d'un rôle. @return string[] */
+    public static function decode(mixed $json): array
+    {
+        $list = json_decode((string) $json, true);
+        return is_array($list) ? array_values(array_map('strval', $list)) : [];
     }
 }

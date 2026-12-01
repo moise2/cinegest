@@ -31,13 +31,13 @@ $selectedRoles = array_map('intval', (array) old('role_ids', $selectedRoles ?? [
         </div>
         <div class="col-lg-5">
             <div class="card">
-                <div class="card-header"><h2 class="card-title">Rôles attribués</h2></div>
+                <div class="card-header"><h2 class="card-title">Rôle du compte</h2></div>
                 <div class="card-body">
                     <?php if (error('role_ids')): ?><div class="alert alert-danger"><?= icon('alert-triangle') ?><?= e(error('role_ids')) ?></div><?php endif ?>
                     <div style="display:grid;gap:.6rem">
                         <?php foreach ($roles as $r): ?>
                             <label class="check check-card" style="align-items:flex-start">
-                                <input type="checkbox" name="role_ids[]" value="<?= (int) $r['id'] ?>" <?= in_array((int) $r['id'], $selectedRoles, true) ? 'checked' : '' ?> style="margin-top:.15rem">
+                                <input type="radio" name="role_ids[]" value="<?= (int) $r['id'] ?>" <?= in_array((int) $r['id'], $selectedRoles, true) ? 'checked' : '' ?> style="margin-top:.15rem">
                                 <span><span class="badge badge-<?= e($r['color']) ?>"><?= e($r['name']) ?></span>
                                     <span class="text-muted fs-12" style="display:block;margin-top:.3rem"><?= e($r['description'] ?? '') ?></span></span>
                             </label>

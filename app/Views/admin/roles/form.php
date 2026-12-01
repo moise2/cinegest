@@ -5,7 +5,7 @@ use App\Support\Lists;
 
 $this->extend('admin/layout');
 $editing = $item !== null;
-$selected = array_map('intval', (array) old('permission_ids', $selected ?? []));
+$selected = array_map('strval', (array) old('permission_ids', $selected ?? []));
 $isSuper = $editing && $item['slug'] === config('security.super_role');
 $colorNames = ['primary' => 'Violet', 'secondary' => 'Cyan', 'success' => 'Vert', 'info' => 'Bleu', 'warning' => 'Orange', 'danger' => 'Rouge'];
 ?>
@@ -52,7 +52,7 @@ $colorNames = ['primary' => 'Violet', 'secondary' => 'Cyan', 'success' => 'Vert'
                                 <td>
                                     <?php if (isset($perms[$action])): $p = $perms[$action]; ?>
                                         <label class="check" title="<?= e($p['slug']) ?>">
-                                            <input type="checkbox" name="permission_ids[]" value="<?= (int) $p['id'] ?>" data-action="<?= e($action) ?>" <?= in_array((int) $p['id'], $selected, true) ? 'checked' : '' ?>>
+                                            <input type="checkbox" name="permission_ids[]" value="<?= e($p['slug']) ?>" data-action="<?= e($action) ?>" <?= in_array($p['slug'], $selected, true) ? 'checked' : '' ?>>
                                         </label>
                                     <?php else: ?><span class="text-muted">—</span><?php endif ?>
                                 </td>
