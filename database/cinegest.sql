@@ -1,7 +1,7 @@
 -- ==============================================================
 --  CinéGest — Gestion de production cinématographique
 --  Base de données complète : tables, clés, relations et données
---  de démonstration. Généré le 01/12/2026 à 12:58.
+--  de démonstration. Généré le 01/12/2026 à 13:16.
 --
 --  MySQL Workbench : File > Open SQL Script > database.sql,
 --  puis l'éclair « Execute » (Ctrl+Maj+Entrée).
@@ -367,11 +367,11 @@ INSERT INTO `roles` (`id`, `name`, `slug`, `description`, `color`, `permissions`
 
 -- users (5 lignes)
 INSERT INTO `users` (`id`, `name`, `email`, `role_id`, `password`, `phone`, `avatar`, `is_active`, `two_factor_enabled`, `two_factor_secret`, `two_factor_recovery_codes`, `two_factor_last_slice`, `two_factor_confirmed_at`, `last_login_at`, `last_login_ip`, `news_seen`, `created_at`, `updated_at`) VALUES
-('1', 'Administrateur CinéGest', 'admin@cinegest.local', '1', '$2y$10$2FKy6xXSxJU114bs1UCJLuqm.qu5P805Y3LfZoLYXEdJK74CzJE8S', NULL, NULL, '1', '0', NULL, NULL, NULL, NULL, '2026-11-29 16:29:33', '::1', 'shoot-8.shoot-6.shoot-5.shoot-2.shoot-19.shoot-18.shoot-14.shoot-13.shoot-12.shoot-11.shoot-1.release-8.release-6.release-5.release-2.release-19.release-18.release-14.release-13.release-12.release-11.release-1.new-8.new-6.new-5.new-20.new-2.new-19.new-18.new-14.new-13.new-12.new-11.new-1', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
-('2', 'Awa Koné', 'producteur@cinegest.local', '3', '$2y$10$uiCefj7o7Wze25Ukh2XRzOv9jX7NYTjRC/oAgphBqFL/VUpk2sLXG', NULL, NULL, '1', '0', NULL, NULL, NULL, NULL, '2026-11-29 06:43:58', '::1', NULL, '2026-11-25 18:37:35', '2026-11-25 21:16:31'),
+('1', 'Administrateur CinéGest', 'admin@cinegest.local', '1', '$2y$10$2FKy6xXSxJU114bs1UCJLuqm.qu5P805Y3LfZoLYXEdJK74CzJE8S', NULL, NULL, '1', '0', NULL, NULL, NULL, NULL, '2026-12-01 13:10:40', '::1', 'shoot-8.shoot-6.shoot-5.shoot-2.shoot-19.shoot-18.shoot-14.shoot-13.shoot-12.shoot-11.shoot-1.release-8.release-6.release-5.release-2.release-19.release-18.release-14.release-13.release-12.release-11.release-1.new-8.new-6.new-5.new-20.new-2.new-19.new-18.new-14.new-13.new-12.new-11.new-1', '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
+('2', 'Awa Koné', 'producteur@cinegest.local', '3', '$2y$10$uiCefj7o7Wze25Ukh2XRzOv9jX7NYTjRC/oAgphBqFL/VUpk2sLXG', NULL, NULL, '1', '0', NULL, NULL, NULL, NULL, '2026-12-01 13:00:53', '::1', NULL, '2026-11-25 18:37:35', '2026-11-25 21:16:31'),
 ('3', 'Yao Kouassi', 'regisseur@cinegest.local', '4', '$2y$10$MkZDTtre5eukVJr5mSrIP.mIsCt1BpGeg2QaLVQT3zzsh8MsvQnhm', NULL, NULL, '1', '0', NULL, NULL, NULL, NULL, '2026-11-26 19:11:34', '::1', NULL, '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
 ('4', 'Mariam Traoré', 'rh@cinegest.local', '5', '$2y$10$HKKZriCL1Zwz0el8S1xkOOvNZKf/5cilXY5417rEjGv1QWuPQnPXO', NULL, NULL, '1', '0', NULL, NULL, NULL, NULL, '2026-11-26 19:11:35', '::1', NULL, '2026-11-25 18:37:35', '2026-11-25 18:37:35'),
-('5', 'Jean-Marc Lago', 'lecteur@cinegest.local', '6', '$2y$10$Cjk4ofFf6HuQ1Iv4Lbks2.U00ekooaM1lFCe65TWlztuepG0DC.pK', '+225 01 02 03 04', NULL, '1', '0', NULL, NULL, NULL, NULL, '2026-11-29 06:43:58', '::1', 'shoot-6.shoot-2.shoot-19.shoot-18.shoot-14.shoot-11.release-6.release-2.release-19.release-18.release-14.release-11.new-6.new-20.new-2.new-19.new-18.new-14.new-11.shoot-7.release-7.new-7.shoot-1.release-1.new-1.shoot-5.release-5.new-5.shoot-8.release-8.new-8.shoot-12.release-12.new-12.shoot-13.release-13.new-13.shoot-3.release-3.new-3', '2026-11-25 18:37:35', '2026-11-26 13:42:33');
+('5', 'Jean-Marc Lago', 'lecteur@cinegest.local', '6', '$2y$10$Cjk4ofFf6HuQ1Iv4Lbks2.U00ekooaM1lFCe65TWlztuepG0DC.pK', '+225 01 02 03 04', NULL, '1', '0', NULL, NULL, NULL, NULL, '2026-12-01 13:00:54', '::1', 'shoot-6.shoot-2.shoot-19.shoot-18.shoot-14.shoot-11.release-6.release-2.release-19.release-18.release-14.release-11.new-6.new-20.new-2.new-19.new-18.new-14.new-11.shoot-7.release-7.new-7.shoot-1.release-1.new-1.shoot-5.release-5.new-5.shoot-8.release-8.new-8.shoot-12.release-12.new-12.shoot-13.release-13.new-13.shoot-3.release-3.new-3', '2026-11-25 18:37:35', '2026-11-26 13:42:33');
 
 -- films (17 lignes)
 INSERT INTO `films` (`id`, `titre`, `slug`, `genre`, `type_production`, `synopsis`, `themes`, `accroche`, `duree`, `budget`, `date_debut_tournage`, `date_sortie`, `statut`, `affiche`, `affiche_credit`, `bande_annonce_url`, `is_published`, `is_featured`, `created_at`, `updated_at`) VALUES
@@ -1273,7 +1273,7 @@ INSERT INTO `notifications` (`id`, `user_id`, `actor_id`, `type`, `title`, `body
 ('39', '2', '1', 'lieu', 'Le lieu de tournage « Lieu Test QA » a été supprimé', 'par Administrateur CinéGest', '/admin/lieux', 'map-pin', 'secondary', NULL, '2026-11-26 13:37:54'),
 ('40', '3', '1', 'lieu', 'Le lieu de tournage « Lieu Test QA » a été supprimé', 'par Administrateur CinéGest', '/admin/lieux', 'map-pin', 'secondary', NULL, '2026-11-26 13:37:54');
 
--- activity_logs (206 lignes)
+-- activity_logs (210 lignes)
 INSERT INTO `activity_logs` (`id`, `user_id`, `action`, `subject_type`, `subject_id`, `description`, `ip`, `user_agent`, `created_at`) VALUES
 ('1', '1', 'login', NULL, NULL, 'Connexion réussie', '127.0.0.1', NULL, '2026-11-25 13:37:35'),
 ('2', '1', 'create', NULL, NULL, 'Le film « Code Akwaba » a été créé', '127.0.0.1', NULL, '2026-11-25 14:17:35'),
@@ -1484,7 +1484,11 @@ INSERT INTO `activity_logs` (`id`, `user_id`, `action`, `subject_type`, `subject
 ('203', '1', 'update', 'acteurs', '3', 'L\'acteur « Fatoumata TOURÉ » a été modifié', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 16:49:05'),
 ('204', '1', 'update', 'acteurs', '18', 'L\'acteur « Salif TRAORÉ » a été modifié', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 16:50:34'),
 ('205', '1', 'update', 'acteurs', '9', 'L\'acteur « Konan Désiré YAO » a été modifié', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 16:51:43'),
-('206', '1', 'logout', NULL, NULL, 'Déconnexion automatique : vous avez été déconnecté après 30 minutes sans activité', NULL, NULL, '2026-11-29 17:41:42');
+('206', '1', 'logout', NULL, NULL, 'Déconnexion automatique : vous avez été déconnecté après 30 minutes sans activité', NULL, NULL, '2026-11-29 17:41:42'),
+('207', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-12-01 13:00:53'),
+('208', '2', 'login', 'user', '2', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-12-01 13:00:53'),
+('209', '5', 'login', 'user', '5', 'Connexion réussie', '::1', 'curl/8.23.0', '2026-12-01 13:00:54'),
+('210', '1', 'login', 'user', '1', 'Connexion réussie', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-12-01 13:10:40');
 
 -- Tables livrées vides : 
 
